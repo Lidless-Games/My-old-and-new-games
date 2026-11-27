@@ -99,7 +99,14 @@
   function onDown(e) {
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
       if (!Input.isTouch) { Input.isTouch = true; refreshTouchUI(); }
-      if (!enabled || drag) return;
+      if (!enabled) return;
+      if (drag) {
+        // Második ujj húzás közben: koppintásként másodlagos tűz (az első ujj tovább lő/mozgat).
+        e.preventDefault();
+        const q = toLogical(e.clientX, e.clientY);
+        extraTaps[e.pointerId] = { x: q.x, y: q.y, t: performance.now() };
+        return;
+      }
       e.preventDefault();
       try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
       const p = toLogical(e.clientX, e.clientY);
@@ -110,12 +117,24 @@
     setMouse(e);
     if (!enabled) return;
     e.preventDefault();
-    if (e.button === 0) st.mouseFire = true;
-    else if (e.button === 2) st.secondary = { x: Input.mouse.x, y: Input.mouse.y };
+    mouseButtons(e);
+  }
+
+  // Egérgombok a bitmaszkból: a böngésző a második, "akkordban" lenyomott gombra
+  // nem küld újabb pointerdown-t, csak pointermove-ot – így a jobb gomb a bal
+  // gomb tartása közben is működik.
+  let lastButtons = 0;
+  const extraTaps = {};
+  function mouseButtons(e) {
+    const b = e.buttons | 0, prev = lastButtons;
+    lastButtons = b;
+    if (!enabled) return;
+    st.mouseFire = !!(b & 1);
+    if ((b & 2) && !(prev & 2)) st.secondary = { x: Input.mouse.x, y: Input.mouse.y };
   }
 
   function onMove(e) {
-    if (e.pointerType === 'mouse') { setMouse(e); return; }
+    if (e.pointerType === 'mouse') { setMouse(e); mouseButtons(e); return; }
     if (!drag || e.pointerId !== drag.id || !enabled) return;
     const p = toLogical(e.clientX, e.clientY);
     st.dragDX += p.x - drag.lastX;
@@ -124,8 +143,11 @@
   }
 
   function onUp(e) {
-    if (e.pointerType === 'mouse') {
-      if (e.button === 0) st.mouseFire = false;
+    if (e.pointerType === 'mouse') { mouseButtons(e); return; }
+    const tap = extraTaps[e.pointerId];
+    if (tap) {
+      delete extraTaps[e.pointerId];
+      if (e.type === 'pointerup' && enabled && performance.now() - tap.t < TAP_MS) st.secondary = { x: tap.x, y: tap.y };
       return;
     }
     if (!drag || e.pointerId !== drag.id) return;

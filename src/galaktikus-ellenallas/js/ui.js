@@ -369,19 +369,50 @@
       return h('section', { class: 'hg-sec' }, kids);
     }
 
+    // Azonos nevű és fokozatú alkatrészek csoportja; névsor szerint, azon belül az erősebb előre.
+    function groupParts(parts) {
+      const map = new Map();
+      for (const p of parts) {
+        const k = p.partId + '|' + p.tier;
+        if (!map.has(k)) map.set(k, { partId: p.partId, tier: p.tier, items: [] });
+        map.get(k).items.push(p);
+      }
+      const name = (g) => cfg.parts[g.partId].name;
+      return [...map.values()].sort((x, y) => name(x).localeCompare(name(y), 'hu') || y.tier - x.tier);
+    }
+    function placeText(where) {
+      return cfg.hulls[where.hullId].name + ', ' + cfg.slotLabels[cfg.hulls[where.hullId].slots[where.slotIndex]];
+    }
+    function countText(g) {
+      const inst = g.items.map((p) => E().isInstalled(pilot, p.uid)).filter(Boolean);
+      const free = g.items.length - inst.length;
+      const parts = [];
+      if (free) parts.push(free + ' db raktáron');
+      if (inst.length) parts.push(inst.length + ' db beépítve (' + inst.map(placeText).join('; ') + ')');
+      return parts.join(' · ');
+    }
+
     function picker(hullId, slotIdx, type, lo) {
       const list = h('div', { class: 'picker' });
       list.appendChild(h('div', { class: 'picker-h' }, [h('b', { text: cfg.slotLabels[type] + ' – válassz alkatrészt' }), btn('✕', 'x', () => { state.picker = null; render(); })]));
-      const cands = pilot.parts.filter((p) => cfg.parts[p.partId].slot === type);
-      if (lo[slotIdx]) list.appendChild(btn('Kiszerelés', 'warn', () => { state.picker = null; commit(E().uninstall(pilot, hullId, slotIdx)); }));
-      if (!cands.length) list.appendChild(h('div', { class: 'note', text: 'Nincs ilyen típusú alkatrészed. Vásárolj a boltban!' }));
-      for (const p of cands) {
-        const d = E().describePart(p), where = E().isInstalled(pilot, p.uid);
-        const here = lo[slotIdx] === p.uid;
-        const note = here ? 'itt van beépítve' : where ? 'beépítve: ' + cfg.hulls[where.hullId].name + ' (' + cfg.slotLabels[cfg.hulls[where.hullId].slots[where.slotIndex]] + ')' : 'raktáron';
+      const current = lo[slotIdx] ? partById(lo[slotIdx]) : null;
+      const cands = pilot.parts.filter((p) => cfg.parts[p.partId].slot === type && (!current || p.uid !== current.uid));
+      if (current) {
+        const d = E().describePart(current);
         list.appendChild(h('div', { class: 'pick-row' }, [
-          h('div', { class: 'pr-i' }, [h('b', { text: d.name + ' ' + d.tierLabel }), h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: note })]),
-          btn(here ? 'BESZERELVE' : 'Beszerel', here ? '' : 'primary', () => { state.picker = null; commit(E().install(pilot, hullId, slotIdx, p.uid)); }, here),
+          h('div', { class: 'pr-i' }, [h('b', { text: d.name + ' ' + d.tierLabel }), h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: 'itt van beépítve' })]),
+          btn('Kiszerelés', 'warn', () => { state.picker = null; commit(E().uninstall(pilot, hullId, slotIdx)); }),
+        ]));
+      }
+      if (!cands.length) list.appendChild(h('div', { class: 'note', text: current ? 'Nincs másik ilyen típusú alkatrészed.' : 'Nincs ilyen típusú alkatrészed. Vásárolj a boltban!' }));
+      for (const g of groupParts(cands)) {
+        const d = E().describePart(g.items[0]);
+        // raktáron lévőt építünk be elsőként; ha nincs, egy máshol beépítettet helyezünk át
+        const pick = g.items.find((p) => !E().isInstalled(pilot, p.uid)) || g.items[0];
+        const label = d.name + ' ' + d.tierLabel + (g.items.length > 1 ? '  ×' + g.items.length : '');
+        list.appendChild(h('div', { class: 'pick-row' }, [
+          h('div', { class: 'pr-i' }, [h('b', { text: label }), h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: countText(g) })]),
+          btn(E().isInstalled(pilot, pick.uid) ? 'Áthelyez' : 'Beszerel', 'primary', () => { state.picker = null; commit(E().install(pilot, hullId, slotIdx, pick.uid)); }),
         ]));
       }
       return list;
@@ -391,22 +422,28 @@
     function inventorySec() {
       const kids = [h('div', { class: 'sub-h', text: 'RAKTÁR' })];
       if (!pilot.parts.length) kids.push(h('div', { class: 'note', text: 'A raktár üres.' }));
-      const order = (p) => cfg.partOrder.indexOf(p.partId) * 10 - p.tier;
-      for (const p of pilot.parts.slice().sort((a, b) => order(a) - order(b))) {
-        const d = E().describePart(p), where = E().isInstalled(pilot, p.uid);
-        const up = E().upgradeCost(p), price = E().sellPrice(p);
-        const place = where ? 'beépítve: ' + cfg.hulls[where.hullId].name + ', ' + cfg.slotLabels[cfg.hulls[where.hullId].slots[where.slotIndex]] : 'raktáron';
-        const confirming = state.confirm === p.uid;
-        kids.push(h('div', { class: 'inv-row' + (where ? ' inst' : '') }, [
+      for (const g of groupParts(pilot.parts)) {
+        const inst = (p) => !!E().isInstalled(pilot, p.uid);
+        const sample = g.items[0];
+        const d = E().describePart(sample);
+        const up = E().upgradeCost(sample), price = E().sellPrice(sample);
+        // fejleszteni a beépítettet érdemes (azonnal hat), eladni a raktáron lévőt
+        const upTarget = g.items.find(inst) || sample;
+        const sellTarget = g.items.find((p) => !inst(p));
+        const allInstalled = !sellTarget;
+        const key = g.partId + '|' + g.tier;
+        const confirming = state.confirm === key;
+        kids.push(h('div', { class: 'inv-row' + (allInstalled ? ' inst' : '') }, [
           h('div', { class: 'pr-i' }, [
-            h('div', null, [h('b', { text: d.name }), h('span', { class: 'tier t' + p.tier, text: d.tierLabel })]),
-            h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: place }),
+            h('div', null, [h('b', { text: d.name }), h('span', { class: 'tier t' + g.tier, text: d.tierLabel }),
+              g.items.length > 1 ? h('span', { class: 'cnt', text: ' ×' + g.items.length }) : null]),
+            h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: countText(g) }),
           ]),
           h('div', { class: 'inv-b' }, [
-            btn(up == null ? 'MAX' : 'Fejlesztés (' + fmt(up) + ')', 'good', () => commit(E().upgradePart(pilot, p.uid)), up == null || pilot.credits < up),
+            btn(up == null ? 'MAX' : 'Fejlesztés (' + fmt(up) + ')', 'good', () => commit(E().upgradePart(pilot, upTarget.uid)), up == null || pilot.credits < up),
             confirming
-              ? btn('Biztos? Eladás +' + fmt(price), 'danger', () => { state.confirm = null; commit(E().sellPart(pilot, p.uid)); })
-              : btn('Eladás (+' + fmt(price) + ')', 'warn', () => { if (where) { state.confirm = p.uid; render(); } else commit(E().sellPart(pilot, p.uid)); }),
+              ? btn('Biztos? Eladás +' + fmt(price), 'danger', () => { state.confirm = null; commit(E().sellPart(pilot, g.items[0].uid)); })
+              : btn('Eladás (+' + fmt(price) + ')', 'warn', () => { if (allInstalled) { state.confirm = key; render(); } else commit(E().sellPart(pilot, sellTarget.uid)); }),
           ]),
         ]));
       }
