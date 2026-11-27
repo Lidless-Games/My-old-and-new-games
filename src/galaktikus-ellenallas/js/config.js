@@ -38,13 +38,13 @@
     vadasz:    { name: 'Vadász',    cost: 0,     hpMul: 1.0, speedMul: 1.2,  color: '#4fd1ff',
                  desc: 'Fürge kezdő hajó. Gyors, de kevés helye van.',
                  slots: ['primary', 'secondary', 'shield', 'engine'] },
-    felderito: { name: 'Felderítő', cost: 2500,  hpMul: 1.0, speedMul: 1.1,  color: '#7dff8a',
+    felderito: { name: 'Felderítő', cost: 5000,  hpMul: 1.0, speedMul: 1.1,  color: '#7dff8a',
                  desc: 'Két másodlagos fegyvert visz, jó a célzott csapásokhoz.',
                  slots: ['primary', 'secondary', 'secondary', 'shield', 'engine'] },
-    rombolo:   { name: 'Romboló',   cost: 5000,  hpMul: 1.5, speedMul: 0.85, color: '#ffb347',
+    rombolo:   { name: 'Romboló',   cost: 10000, hpMul: 1.5, speedMul: 0.85, color: '#ffb347',
                  desc: 'Két elsődleges löveg és két páncélhely. Lassabb, de bírja.',
                  slots: ['primary', 'primary', 'secondary', 'shield', 'armor', 'armor'] },
-    ostromlo:  { name: 'Ostromló',  cost: 10000, hpMul: 2.0, speedMul: 0.75, color: '#ff5d8f',
+    ostromlo:  { name: 'Ostromló',  cost: 20000, hpMul: 2.0, speedMul: 0.75, color: '#ff5d8f',
                  desc: 'Nehéz csatahajó: 2 elsődleges, 2 másodlagos, 2 páncél, hajtómű.',
                  slots: ['primary', 'primary', 'secondary', 'secondary', 'shield', 'armor', 'armor', 'engine'] },
   };
@@ -114,6 +114,9 @@
     parts: [{ partId: 'rocket', tier: 1 }],       // beépítve a vadász 'secondary' helyére
     installed: { vadasz: { 1: 0 } },               // slotIndex -> parts[] index
   };
+
+  // Ellenség lelövéséért és a leeső kreditcsomagért járó kredit szorzója (2026-11-27: felezve, túl gyors volt a fejlődés).
+  C.creditMul = 0.5;
 
   C.repairCostPerHp = 120; // hangárban futás közben (szektorral szorozva)
 

@@ -2,6 +2,10 @@
 const assert = require('assert');
 const GE = require('./load.js');
 const { Economy, Game, config: C } = GE;
+// A kredit-összegeket ellenőrző tesztek a nyers (szorzó nélküli) értékekkel számolnak;
+// a creditMul hatását külön teszt ellenőrzi a fájl végén.
+const CREDIT_MUL = C.creditMul;
+C.creditMul = 1;
 
 // ---------- Teszt-ellenség modul (determinisztikus, a valódi enemies.js-től független) ----------
 const RealEnemies = GE.Enemies;
@@ -198,9 +202,10 @@ test('install / uninstall / áthelyezés / típus-ellenőrzés', () => {
   assert.strictEqual(Economy.install(p, 'rombolo', 0, ls.uid).ok, false); // nincs meg a hajó
 });
 test('buyHull / setActiveHull', () => {
-  const p = mkPilot(); p.credits = 3000;
+  const cost = C.hulls.felderito.cost;
+  const p = mkPilot(); p.credits = cost + 500;
   assert.ok(Economy.buyHull(p, 'felderito').ok);
-  assert.strictEqual(p.credits, 500); assert.strictEqual(p.spentTotal, 2500);
+  assert.strictEqual(p.credits, 500); assert.strictEqual(p.spentTotal, cost);
   assert.strictEqual(p.loadouts.felderito.length, 5);
   assert.strictEqual(Economy.buyHull(p, 'felderito').ok, false);
   assert.strictEqual(Economy.buyHull(p, 'ostromlo').ok, false);
@@ -715,6 +720,19 @@ function soak(label, seed, enemiesModule, shoot) {
 soak('teszt-ellenségek', 11, Stub, true);
 soak('teszt-ellenségek', 12, Stub, false);
 if (RealEnemies) { soak('valódi enemies.js', 21, RealEnemies); soak('valódi enemies.js', 22, RealEnemies); }
+
+test('creditMul: a lelőtt hajóért és a kreditcsomagért járó kredit felezve', () => {
+  assert.strictEqual(CREDIT_MUL, 0.5);
+  C.creditMul = CREDIT_MUL;
+  try {
+    const g = newGame(); g.enemies = [];
+    const e = { id: 999, type: 'reaper', x: 300, y: 300, w: 48, h: 40, hp: 1, maxHp: 1, state: 'formation', stun: 0, flash: 0, data: {} };
+    g.enemies.push(e);
+    g.bullets.push({ x: 300, y: 310, vx: 0, vy: -1000, r: 4, dmg: 5, kind: 'laser', pierce: 1, hit: new Set(), life: 2 });
+    Game.update(g, 0.016, NOIN);
+    assert.ok(evs(g, 'credits').some((x) => x.amount === C.enemies.reaper.credit / 2));
+  } finally { C.creditMul = 1; }
+});
 
 // ---------- Összegzés ----------
 if (failures.length) {

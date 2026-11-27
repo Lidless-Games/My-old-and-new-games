@@ -250,13 +250,13 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     vadasz:    { name: 'Vadász',    cost: 0,     hpMul: 1.0, speedMul: 1.2,  color: '#4fd1ff',
                  desc: 'Fürge kezdő hajó. Gyors, de kevés helye van.',
                  slots: ['primary', 'secondary', 'shield', 'engine'] },
-    felderito: { name: 'Felderítő', cost: 2500,  hpMul: 1.0, speedMul: 1.1,  color: '#7dff8a',
+    felderito: { name: 'Felderítő', cost: 5000,  hpMul: 1.0, speedMul: 1.1,  color: '#7dff8a',
                  desc: 'Két másodlagos fegyvert visz, jó a célzott csapásokhoz.',
                  slots: ['primary', 'secondary', 'secondary', 'shield', 'engine'] },
-    rombolo:   { name: 'Romboló',   cost: 5000,  hpMul: 1.5, speedMul: 0.85, color: '#ffb347',
+    rombolo:   { name: 'Romboló',   cost: 10000, hpMul: 1.5, speedMul: 0.85, color: '#ffb347',
                  desc: 'Két elsődleges löveg és két páncélhely. Lassabb, de bírja.',
                  slots: ['primary', 'primary', 'secondary', 'shield', 'armor', 'armor'] },
-    ostromlo:  { name: 'Ostromló',  cost: 10000, hpMul: 2.0, speedMul: 0.75, color: '#ff5d8f',
+    ostromlo:  { name: 'Ostromló',  cost: 20000, hpMul: 2.0, speedMul: 0.75, color: '#ff5d8f',
                  desc: 'Nehéz csatahajó: 2 elsődleges, 2 másodlagos, 2 páncél, hajtómű.',
                  slots: ['primary', 'primary', 'secondary', 'secondary', 'shield', 'armor', 'armor', 'engine'] },
   };
@@ -326,6 +326,9 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     parts: [{ partId: 'rocket', tier: 1 }],       // beépítve a vadász 'secondary' helyére
     installed: { vadasz: { 1: 0 } },               // slotIndex -> parts[] index
   };
+
+  // Ellenség lelövéséért és a leeső kreditcsomagért járó kredit szorzója (2026-11-27: felezve, túl gyors volt a fejlődés).
+  C.creditMul = 0.5;
 
   C.repairCostPerHp = 120; // hangárban futás közben (szektorral szorozva)
 
@@ -1474,7 +1477,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     e._killed = true;
     game.kills += 1;
     if (ec) {
-      const amount = Math.round(ec.credit * game.scale.credit * game.diff.credit);
+      const amount = Math.max(1, Math.round(ec.credit * game.scale.credit * game.diff.credit * c.creditMul));
       game.runCredits += amount;
       emit(game, { type: 'credits', x: e.x, y: e.y, amount });
     }
@@ -1767,7 +1770,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       if (d.temp === 'shieldFill') p.shieldEnergy = p.shieldMax;
       else if (d.temp === 'repair') repair(game, 1);
       else if (d.temp === 'credits') {
-        const amount = t.amount * game.sector;
+        const amount = Math.round(t.amount * game.sector * c.creditMul);
         game.runCredits += amount;
         emit(game, { type: 'credits', x: d.x, y: d.y, amount });
       } else p.temps[d.temp] = t.duration;

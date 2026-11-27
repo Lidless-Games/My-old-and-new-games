@@ -132,7 +132,7 @@
     e._killed = true;
     game.kills += 1;
     if (ec) {
-      const amount = Math.round(ec.credit * game.scale.credit * game.diff.credit);
+      const amount = Math.max(1, Math.round(ec.credit * game.scale.credit * game.diff.credit * c.creditMul));
       game.runCredits += amount;
       emit(game, { type: 'credits', x: e.x, y: e.y, amount });
     }
@@ -425,7 +425,7 @@
       if (d.temp === 'shieldFill') p.shieldEnergy = p.shieldMax;
       else if (d.temp === 'repair') repair(game, 1);
       else if (d.temp === 'credits') {
-        const amount = t.amount * game.sector;
+        const amount = Math.round(t.amount * game.sector * c.creditMul);
         game.runCredits += amount;
         emit(game, { type: 'credits', x: d.x, y: d.y, amount });
       } else p.temps[d.temp] = t.duration;
