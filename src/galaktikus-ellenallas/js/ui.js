@@ -1,0 +1,472 @@
+// Galaktikus Ellenállás – DOM-menük (főmenü, hangár, szünet, játék vége)
+(function (GE) {
+  'use strict';
+  const cfg = GE.config;
+  let layer = null, toastEl = null, toastTimer = null;
+  const DIFF_INFO = {
+    easy: 'Könnyű – 8 HP alap, halálkor minden fejlesztés megmarad.',
+    normal: 'Közepes – 5 HP, halálkor 1 véletlen beépített alkatrész elvész.',
+    hard: 'Nehéz – 3 HP, halálkor az aktív hajó összes beépített alkatrésze elvész.',
+  };
+  const TEMP_DESC = {
+    spread: 'Átmenetileg három irányba lősz.', rapid: 'Gyorsabb tüzelés.', dmg2: 'Dupla sebzés.',
+    slowmo: 'Az ellenség lelassul.', shieldFill: 'Azonnal feltölti a pajzsot.', repair: '+1 HP.', credits: 'Extra kredit.',
+  };
+
+  // ---------- segédek ----------
+  function h(tag, attrs, kids) {
+    const el = document.createElement(tag);
+    if (attrs) for (const k of Object.keys(attrs)) {
+      const v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'style') el.style.cssText = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, v);
+    }
+    if (kids != null) for (const c of [].concat(kids)) {
+      if (c == null || c === false) continue;
+      el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+    }
+    return el;
+  }
+  function btn(text, cls, onclick, disabled) {
+    const b = h('button', { class: 'btn ' + (cls || ''), type: 'button', onclick: (e) => { if (!b.disabled) onclick(e); } , text });
+    if (disabled) b.disabled = true;
+    return b;
+  }
+  const fmt = (n) => Math.round(n).toLocaleString('hu-HU');
+  const E = () => GE.Economy;
+
+  function ensure() {
+    if (layer) return layer;
+    layer = document.getElementById('ui-layer');
+    // a menük nem engedhetik át az eseményeket a vászonra
+    for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'keydown']) {
+      layer.addEventListener(ev, (e) => {
+        e.stopPropagation();
+        if (ev === 'contextmenu') e.preventDefault();
+      });
+    }
+    toastEl = h('div', { class: 'toast' });
+    return layer;
+  }
+  function mount(screen, keepToast) {
+    ensure();
+    hideAll(!!keepToast);
+    layer.appendChild(screen);
+    layer.appendChild(toastEl);
+    layer.classList.add('open');
+    return screen;
+  }
+  function hideAll(keepToast) {
+    ensure();
+    layer.innerHTML = '';
+    layer.classList.remove('open');
+    if (!keepToast && toastEl) toastEl.classList.remove('show');
+  }
+  function toast(msg, bad) {
+    ensure();
+    if (!toastEl.parentNode) layer.appendChild(toastEl);
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('bad', !!bad);
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+  function screenBox(cls, kids) {
+    return h('div', { class: 'ui-screen' }, h('div', { class: 'ui-panel ' + (cls || '') }, kids));
+  }
+  function heading(t) { return h('h2', { class: 'ui-h', text: t }); }
+
+  function statsOf(pilot) {
+    try { return E().computeStats(pilot, pilot.difficulty); } catch (e) { return null; }
+  }
+
+  // ======================= FŐMENÜ =======================
+  const menuState = { key: null, creating: false, draft: '', diff: 'normal' };
+
+  function showMainMenu(db, cb) {
+    cb = cb || {};
+    if (!menuState.key || !db.pilots[menuState.key]) menuState.key = db.lastPilotKey && db.pilots[db.lastPilotKey] ? db.lastPilotKey : null;
+    const keys = Object.keys(db.pilots);
+    if (!menuState.key && keys.length) menuState.key = keys[0];
+    if (!keys.length) menuState.creating = true;
+    const rerender = () => showMainMenu(db, cb);
+    const cur = () => db.pilots[menuState.key] || null;
+
+    const pilotList = h('div', { class: 'pilot-list' });
+    const sorted = keys.map((k) => db.pilots[k]).sort((a, b) => (b.spentTotal - a.spentTotal));
+    for (const p of sorted) {
+      const k = GE.Storage.pilotKey(p);
+      pilotList.appendChild(h('button', {
+        type: 'button', class: 'pilot-row' + (k === menuState.key ? ' sel' : ''),
+        onclick: () => { menuState.key = k; menuState.creating = false; rerender(); },
+      }, [
+        h('span', { class: 'pn', text: p.name }),
+        h('span', { class: 'pd d-' + p.difficulty, text: cfg.difficulties[p.difficulty].label }),
+        h('span', { class: 'pc', text: fmt(p.credits) + ' kr' }),
+      ]));
+    }
+
+    let form = null;
+    if (menuState.creating) {
+      const input = h('input', {
+        type: 'text', class: 'txt', maxlength: 16, placeholder: 'Pilóta neve (1–16 karakter)', value: menuState.draft,
+        autocomplete: 'off', spellcheck: 'false', oninput: () => { menuState.draft = input.value; },
+      });
+      const diffs = h('div', { class: 'diff-list' });
+      for (const d of cfg.difficultyOrder) {
+        const id = 'diff-' + d;
+        const radio = h('input', { type: 'radio', name: 'diff', id, value: d, checked: menuState.diff === d, onchange: () => { menuState.diff = d; form.querySelectorAll('.diff-card').forEach((c) => c.classList.toggle('sel', c.dataset.d === d)); } });
+        diffs.appendChild(h('label', { class: 'diff-card d-' + d + (menuState.diff === d ? ' sel' : ''), for: id, 'data-d': d }, [
+          radio, h('span', { class: 'dc-text', text: DIFF_INFO[d] }),
+        ]));
+      }
+      const create = () => {
+        const name = input.value.trim();
+        if (!name) { toast('Adj nevet a pilótának!', true); input.focus(); return; }
+        const pilot = GE.Storage.createPilot(db, name, menuState.diff);
+        if (!pilot) { toast('Érvénytelen név.', true); return; }
+        GE.Storage.save(db);
+        menuState.key = GE.Storage.pilotKey(pilot); menuState.creating = false; menuState.draft = '';
+        rerender();
+      };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') create(); });
+      form = h('div', { class: 'new-pilot' }, [
+        h('div', { class: 'sub-h', text: 'ÚJ PILÓTA' }), input, diffs,
+        h('div', { class: 'note', text: 'A nehézség pilótánként rögzített, később nem módosítható.' }),
+        h('div', { class: 'row' }, [btn('LÉTREHOZÁS', 'primary', create), keys.length ? btn('MÉGSE', '', () => { menuState.creating = false; rerender(); }) : null]),
+      ]);
+    }
+
+    const need = () => { if (!cur()) { toast('Előbb válassz vagy hozz létre pilótát!', true); return false; } return true; };
+    const go = (fn) => () => {
+      if (!need()) return;
+      const p = cur(); db.lastPilotKey = menuState.key; GE.Storage.save(db);
+      hideAll(); if (fn) fn(p);
+    };
+    const back = () => showMainMenu(db, cb);
+
+    const panel = screenBox('main', [
+      h('h1', { class: 'title' }, [h('span', { text: 'GALAKTIKUS' }), h('span', { class: 'accent', text: 'ELLENÁLLÁS' })]),
+      keys.length ? h('div', { class: 'sub-h', text: 'PILÓTA' }) : null,
+      keys.length ? pilotList : null,
+      !menuState.creating ? btn('+ ÚJ PILÓTA', 'ghost', () => { menuState.creating = true; rerender(); }) : null,
+      form,
+      h('div', { class: 'menu-btns' }, [
+        btn('INDÍTÁS', 'primary big', go(cb.onStart), !cur()),
+        btn('HANGÁR', '', go(cb.onHangar), !cur()),
+        btn('RANGLISTA', '', () => showLeaderboard(db, back)),
+        btn('BEÁLLÍTÁSOK', '', () => showSettings(db, cb, back)),
+        btn('SÚGÓ', '', () => showHelp(back)),
+      ]),
+      h('div', { class: 'footer', text: '© Lidless · CC BY-NC' }),
+    ]);
+    mount(panel);
+  }
+
+  // ======================= RANGLISTA =======================
+  function showLeaderboard(db, back, diff) {
+    diff = diff || (db.lastPilotKey && db.pilots[db.lastPilotKey] ? db.pilots[db.lastPilotKey].difficulty : 'normal');
+    const tabs = h('div', { class: 'tabs' }, cfg.difficultyOrder.map((d) =>
+      btn(cfg.difficulties[d].label.toUpperCase(), 'tab d-' + d + (d === diff ? ' sel' : ''), () => showLeaderboard(db, back, d))));
+    const rows = GE.Storage.leaderboard(db, diff);
+    const table = h('table', { class: 'lb' }, [
+      h('thead', null, h('tr', null, ['Helyezés', 'Pilóta', 'Elköltött kredit', 'Legjobb (szektor/kötelék)'].map((t) => h('th', { text: t })))),
+      h('tbody', null, rows.length ? rows.slice(0, 50).map((r, i) => h('tr', { class: i < 3 ? 'top' : '' }, [
+        h('td', { text: (i + 1) + '.' }), h('td', { class: 'nm', text: r.name }),
+        h('td', { text: fmt(r.spentTotal) }), h('td', { text: r.bestSector ? r.bestSector + ' / ' + r.bestScreen : '–' }),
+      ])) : h('tr', null, h('td', { colspan: 4, class: 'empty', text: 'Még nincs pilóta ezen a nehézségen.' }))),
+    ]);
+    mount(screenBox('wide', [
+      heading('RANGLISTA'), tabs,
+      h('div', { class: 'note', text: 'A rangsor az összes elköltött kredit alapján készül.' }),
+      h('div', { class: 'tbl-wrap' }, table),
+      btn('VISSZA', 'primary', back),
+    ]));
+  }
+
+  // ======================= BEÁLLÍTÁSOK =======================
+  function showSettings(db, cb, back) {
+    const s = db.settings;
+    const apply = () => { GE.Storage.save(db); if (cb && cb.onSettings) cb.onSettings(s); showSettings(db, cb, back); };
+    const toggle = (label, opts) => h('div', { class: 'set-row' }, [
+      h('span', { class: 'set-l', text: label }),
+      h('div', { class: 'seg' }, opts.map((o) => btn(o.t, 'seg-b' + (o.on ? ' sel' : ''), o.fn))),
+    ]);
+    const fsOn = !!document.fullscreenElement;
+    mount(screenBox('', [
+      heading('BEÁLLÍTÁSOK'),
+      toggle('Grafika', [
+        { t: 'Pixeles', on: s.style === 'pixel', fn: () => { s.style = 'pixel'; apply(); } },
+        { t: 'Neon', on: s.style === 'neon', fn: () => { s.style = 'neon'; apply(); } }]),
+      toggle('Zene', [{ t: 'Be', on: s.music, fn: () => { s.music = true; apply(); } }, { t: 'Ki', on: !s.music, fn: () => { s.music = false; apply(); } }]),
+      toggle('Hangok', [{ t: 'Be', on: s.sfx, fn: () => { s.sfx = true; apply(); } }, { t: 'Ki', on: !s.sfx, fn: () => { s.sfx = false; apply(); } }]),
+      toggle('Teljes képernyő', [
+        { t: 'Be', on: fsOn, fn: () => fullscreen(true).then(() => showSettings(db, cb, back)) },
+        { t: 'Ki', on: !fsOn, fn: () => fullscreen(false).then(() => showSettings(db, cb, back)) }]),
+      btn('VISSZA', 'primary', back),
+    ]));
+  }
+  function fullscreen(on) {
+    try {
+      const d = document;
+      if (on && !d.fullscreenElement) return Promise.resolve(d.documentElement.requestFullscreen()).catch(() => {});
+      if (!on && d.fullscreenElement) return Promise.resolve(d.exitFullscreen()).catch(() => {});
+    } catch (e) { /* nem támogatott */ }
+    return Promise.resolve();
+  }
+
+  // ======================= SÚGÓ =======================
+  function showHelp(back) {
+    const sec = (t, kids) => h('section', { class: 'help-sec' }, [h('div', { class: 'sub-h', text: t })].concat(kids));
+    const li = (kids) => h('li', null, kids);
+    const k = (t) => h('kbd', { text: t });
+    const enemies = ['drone', 'reaper', 'kamikaze', 'bomber', 'lancer', 'bossCore'].map((id) => {
+      const e = cfg.enemies[id];
+      return h('div', { class: 'en-row' }, [
+        h('span', { class: 'dot', style: 'background:' + e.color + ';box-shadow:0 0 8px ' + e.color }),
+        h('div', null, [h('b', { text: e.name }), ' – ' + e.desc]),
+      ]);
+    });
+    const temps = cfg.tempOrder.map((id) => {
+      const t = cfg.temps[id];
+      return h('div', { class: 'en-row' }, [
+        h('span', { class: 'dot cap', style: 'border-color:' + t.color + ';color:' + t.color, text: t.icon }),
+        h('div', null, [h('b', { text: t.name }), ' – ' + (TEMP_DESC[id] || '') + (t.duration ? ' (' + t.duration + ' mp)' : '')]),
+      ]);
+    });
+    mount(screenBox('wide scroll', [
+      heading('SÚGÓ'),
+      sec('IRÁNYÍTÁS – SZÁMÍTÓGÉP', [h('ul', null, [
+        li([k('A'), ' / ', k('D'), ' vagy ', k('←'), ' / ', k('→'), ' – mozgás']),
+        li([k('Bal egérgomb'), ' (tartva) – elsődleges fegyver']),
+        li([k('Jobb egérgomb'), ' – másodlagos fegyver az egér helyére']),
+        li([k('Szóköz'), ' (tartva) – pajzs']),
+        li([k('Q'), ' / ', k('E'), ' / ', k('görgő'), ' – másodlagos fegyver váltása']),
+        li([k('H'), ' – hangár (visszavonulás), ', k('P'), ' / ', k('Esc'), ' – szünet']),
+      ])]),
+      sec('IRÁNYÍTÁS – ÉRINTŐKÉPERNYŐ', [h('ul', null, [
+        li('Húzd az ujjad bárhol – a hajó követi. Amíg érintesz, automatikusan lősz.'),
+        li('Rövid koppintás – másodlagos fegyver a koppintás helyére.'),
+        li('PAJZS (tartva), VÁLT, HANGÁR és ⏸ gombok a képernyő alján. A ⇄ gomb hosszan nyomva az oldalukat cseréli.'),
+      ])]),
+      sec('ELLENSÉGEK', enemies),
+      sec('IDEIGLENES ERŐSÍTÉSEK', [h('div', { class: 'note', text: 'Leeső kapszulák – szedd fel őket!' })].concat(temps)),
+      sec('ALKATRÉSZEK', [h('p', { text: 'Az alkatrészek tartósak: a hangárban beszerelheted, fejlesztheted (Mk I–III), eladhatod őket. A harcban leeső arany dobozok ingyen alkatrészt adnak. Üres helyen beépített alapfelszerelés működik (alaplézer, alappajzs). A halálkor elvesző alkatrészek a nehézségtől függnek.' })]),
+      sec('KREDIT ÉS RANGLISTA', [h('p', { text: 'Ellenségek lelövésével kreditet szerzel, amit a hangárban költhetsz. A ranglista az összes elköltött kredit alapján készül.' })]),
+      sec('HANGÁR', [h('p', { text: 'Bármikor visszavonulhatsz a hangárba (H). A hajód kiválik a harcból, a raj eltávolodik – mire visszatérsz, a kötelék újra teljes.' })]),
+      btn('VISSZA', 'primary', back),
+    ]));
+  }
+
+  // ======================= HANGÁR =======================
+  function showHangar(db, pilot, ctx, onClose) {
+    ctx = ctx || {};
+    const state = { picker: null, confirm: null, repaired: 0 };
+    let panel = null;
+    const diff = cfg.difficulties[pilot.difficulty];
+    const partById = (uid) => pilot.parts.find((p) => p.uid === uid);
+
+    const commit = (r) => {
+      GE.Storage.save(db);
+      if (r && r.msg) toast(r.msg, r.ok === false);
+      render();
+    };
+    const doClose = () => { GE.Storage.save(db); hideAll(); if (onClose) onClose(); };
+
+    function render() {
+      const scroll = panel ? panel.scrollTop : 0;
+      const body = h('div', { class: 'ui-panel hangar' }, [
+        h('div', { class: 'hg-head' }, [
+          h('div', null, [h('div', { class: 'hg-sub', text: 'HANGÁR' }), h('div', { class: 'hg-name', text: pilot.name })]),
+          h('div', { class: 'hg-cr' }, [h('span', { text: 'KREDIT' }), h('b', { text: fmt(pilot.credits) })]),
+        ]),
+        summary(), repairSec(), hullsSec(), slotsSec(), inventorySec(), shopSec(),
+        h('div', { class: 'hg-close' }, btn(ctx.inRun ? 'VISSZA A HARCBA' : 'KÉSZ', 'primary big', doClose)),
+      ]);
+      const screen = h('div', { class: 'ui-screen' }, body);
+      mount(screen, true);
+      panel = body;
+      panel.scrollTop = scroll;
+    }
+
+    // ---- élő statok
+    function summary() {
+      const st = statsOf(pilot);
+      const box = h('div', { class: 'sum' });
+      if (!st) { box.appendChild(h('div', { class: 'note', text: '(statok nem elérhetők)' })); return h('section', { class: 'hg-sec' }, box); }
+      const line = (l, v) => h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: l }), h('span', { class: 'sv', text: v })]);
+      const prim = st.primaries.map((p) => p.name + ' (' + p.rate + '/mp, sebzés ' + (+p.dmg.toFixed(2)) + ')').join(', ');
+      const sec = st.secondaries.length ? st.secondaries.map((s) => s.name + ' ' + (cfg.tierLabels[s.tier] || '')).join(', ') : 'nincs';
+      box.append(
+        line('HP', String(st.maxHp)), line('Sebesség', String(Math.round(st.speed))),
+        line('Elsődleges', prim), line('Másodlagos', sec),
+        line('Pajzs', st.shield.capacity.toFixed(1) + ' mp, töltés ' + st.shield.recharge + '/mp'));
+      return h('section', { class: 'hg-sec' }, [h('div', { class: 'sub-h', text: 'AKTÍV HAJÓ' }), box]);
+    }
+
+    // ---- javítás
+    function repairSec() {
+      if (!ctx.inRun) return null;
+      const hp = Math.min(ctx.maxHp, (ctx.hp || 0) + state.repaired);
+      const cost = E().repairCost ? E().repairCost(ctx.sector || 1) : cfg.repairCostPerHp * (ctx.sector || 1);
+      const full = hp >= ctx.maxHp;
+      return h('section', { class: 'hg-sec' }, [
+        h('div', { class: 'sub-h', text: 'JAVÍTÁS' }),
+        h('div', { class: 'row between' }, [
+          h('div', { class: 'hpbar' }, [h('span', { style: 'width:' + Math.round(100 * hp / ctx.maxHp) + '%' }), h('b', { text: 'HP ' + hp + '/' + ctx.maxHp })]),
+          btn(full ? 'TELJES' : 'Javítás +1 HP (' + fmt(cost) + ' kr)', 'good', () => {
+            if (pilot.credits < cost) { toast('Nincs elég kredit.', true); return; }
+            const ok = ctx.onRepair ? ctx.onRepair() : false;
+            if (ok) { state.repaired++; commit({ ok: true, msg: 'Javítva: +1 HP.' }); } else toast('A javítás nem sikerült.', true);
+          }, full),
+        ]),
+      ]);
+    }
+
+    // ---- hajótestek
+    function hullsSec() {
+      const grid = h('div', { class: 'cards' });
+      for (const id of cfg.hullOrder) {
+        const hull = cfg.hulls[id];
+        const owned = pilot.hulls.includes(id), active = pilot.activeHull === id;
+        let action;
+        if (active) action = btn('AKTÍV', 'active', () => {}, true);
+        else if (owned) action = btn('AKTIVÁLÁS', 'primary', () => commit(E().setActiveHull(pilot, id)));
+        else action = btn('Vásárlás (' + fmt(hull.cost) + ' kr)', 'buy', () => commit(E().buyHull(pilot, id)), pilot.credits < hull.cost);
+        grid.appendChild(h('div', { class: 'card hull' + (active ? ' active' : '') + (owned ? '' : ' locked'), style: '--c:' + hull.color }, [
+          h('div', { class: 'card-t' }, [h('span', { class: 'swatch' }), h('b', { text: hull.name })]),
+          h('div', { class: 'card-d', text: hull.desc }),
+          h('div', { class: 'card-s', text: 'HP ' + Math.round(diff.hullHp * hull.hpMul) + ' · Sebesség ' + Math.round(cfg.player.baseSpeed * hull.speedMul) }),
+          h('div', { class: 'chips' }, hull.slots.map((s) => h('span', { class: 'chip s-' + s, text: cfg.slotLabels[s] }))),
+          action,
+        ]));
+      }
+      return h('section', { class: 'hg-sec' }, [h('div', { class: 'sub-h', text: 'HAJÓTESTEK' }), grid]);
+    }
+
+    // ---- felszerelés (helyek)
+    function slotsSec() {
+      const hullId = pilot.activeHull, hull = cfg.hulls[hullId];
+      const lo = pilot.loadouts[hullId] || [];
+      const grid = h('div', { class: 'slots' });
+      hull.slots.forEach((type, i) => {
+        const part = lo[i] ? partById(lo[i]) : null;
+        let txt;
+        if (part) { const d = E().describePart(part); txt = d.name + ' · ' + d.tierLabel; }
+        else txt = type === 'primary' ? 'üres (beépített alap)' : type === 'shield' ? 'üres (beépített alap)' : 'üres';
+        grid.appendChild(h('button', {
+          type: 'button', class: 's-' + type + ' slot' + (part ? ' filled' : '') + (state.picker === i ? ' open' : ''),
+          onclick: () => { state.picker = state.picker === i ? null : i; render(); },
+        }, [h('span', { class: 'slot-l', text: cfg.slotLabels[type] }), h('span', { class: 'slot-p', text: txt })]));
+      });
+      const kids = [h('div', { class: 'sub-h', text: 'FELSZERELÉS – ' + hull.name.toUpperCase() }), grid];
+      if (state.picker != null && hull.slots[state.picker]) kids.push(picker(hullId, state.picker, hull.slots[state.picker], lo));
+      return h('section', { class: 'hg-sec' }, kids);
+    }
+
+    function picker(hullId, slotIdx, type, lo) {
+      const list = h('div', { class: 'picker' });
+      list.appendChild(h('div', { class: 'picker-h' }, [h('b', { text: cfg.slotLabels[type] + ' – válassz alkatrészt' }), btn('✕', 'x', () => { state.picker = null; render(); })]));
+      const cands = pilot.parts.filter((p) => cfg.parts[p.partId].slot === type);
+      if (lo[slotIdx]) list.appendChild(btn('Kiszerelés', 'warn', () => { state.picker = null; commit(E().uninstall(pilot, hullId, slotIdx)); }));
+      if (!cands.length) list.appendChild(h('div', { class: 'note', text: 'Nincs ilyen típusú alkatrészed. Vásárolj a boltban!' }));
+      for (const p of cands) {
+        const d = E().describePart(p), where = E().isInstalled(pilot, p.uid);
+        const here = lo[slotIdx] === p.uid;
+        const note = here ? 'itt van beépítve' : where ? 'beépítve: ' + cfg.hulls[where.hullId].name + ' (' + cfg.slotLabels[cfg.hulls[where.hullId].slots[where.slotIndex]] + ')' : 'raktáron';
+        list.appendChild(h('div', { class: 'pick-row' }, [
+          h('div', { class: 'pr-i' }, [h('b', { text: d.name + ' ' + d.tierLabel }), h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: note })]),
+          btn(here ? 'BESZERELVE' : 'Beszerel', here ? '' : 'primary', () => { state.picker = null; commit(E().install(pilot, hullId, slotIdx, p.uid)); }, here),
+        ]));
+      }
+      return list;
+    }
+
+    // ---- raktár
+    function inventorySec() {
+      const kids = [h('div', { class: 'sub-h', text: 'RAKTÁR' })];
+      if (!pilot.parts.length) kids.push(h('div', { class: 'note', text: 'A raktár üres.' }));
+      const order = (p) => cfg.partOrder.indexOf(p.partId) * 10 - p.tier;
+      for (const p of pilot.parts.slice().sort((a, b) => order(a) - order(b))) {
+        const d = E().describePart(p), where = E().isInstalled(pilot, p.uid);
+        const up = E().upgradeCost(p), price = E().sellPrice(p);
+        const place = where ? 'beépítve: ' + cfg.hulls[where.hullId].name + ', ' + cfg.slotLabels[cfg.hulls[where.hullId].slots[where.slotIndex]] : 'raktáron';
+        const confirming = state.confirm === p.uid;
+        kids.push(h('div', { class: 'inv-row' + (where ? ' inst' : '') }, [
+          h('div', { class: 'pr-i' }, [
+            h('div', null, [h('b', { text: d.name }), h('span', { class: 'tier t' + p.tier, text: d.tierLabel })]),
+            h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: place }),
+          ]),
+          h('div', { class: 'inv-b' }, [
+            btn(up == null ? 'MAX' : 'Fejlesztés (' + fmt(up) + ')', 'good', () => commit(E().upgradePart(pilot, p.uid)), up == null || pilot.credits < up),
+            confirming
+              ? btn('Biztos? Eladás +' + fmt(price), 'danger', () => { state.confirm = null; commit(E().sellPart(pilot, p.uid)); })
+              : btn('Eladás (+' + fmt(price) + ')', 'warn', () => { if (where) { state.confirm = p.uid; render(); } else commit(E().sellPart(pilot, p.uid)); }),
+          ]),
+        ]));
+      }
+      return h('section', { class: 'hg-sec' }, kids);
+    }
+
+    // ---- bolt
+    function shopSec() {
+      const grid = h('div', { class: 'cards shop' });
+      for (const id of cfg.partOrder) {
+        const def = cfg.parts[id], price = E().partValue(id, 1);
+        const d = E().describePart({ uid: '_', partId: id, tier: 1 });
+        grid.appendChild(h('div', { class: 'card s-' + def.slot }, [
+          h('div', { class: 'card-t' }, [h('b', { text: def.name }), h('span', { class: 'tier t1', text: 'Mk I' })]),
+          h('div', { class: 'card-d', text: def.desc }),
+          h('div', { class: 'card-s', text: cfg.slotLabels[def.slot] + (d && d.text ? ' · ' + d.text : '') }),
+          btn('Vásárlás (' + fmt(price) + ' kr)', 'buy', () => commit(E().buyPart(pilot, id)), pilot.credits < price),
+        ]));
+      }
+      return h('section', { class: 'hg-sec' }, [h('div', { class: 'sub-h', text: 'BOLT' }), grid]);
+    }
+
+    render();
+  }
+
+  // ======================= SZÜNET / JÁTÉK VÉGE =======================
+  function showPause(cb) {
+    cb = cb || {};
+    mount(screenBox('small', [
+      heading('SZÜNET'),
+      h('div', { class: 'menu-btns' }, [
+        btn('FOLYTATÁS', 'primary big', () => { hideAll(); if (cb.onResume) cb.onResume(); }),
+        btn('HANGÁR', '', () => { hideAll(); if (cb.onHangar) cb.onHangar(); }),
+        btn('KILÉPÉS A MENÜBE', 'warn', () => { hideAll(); if (cb.onQuit) cb.onQuit(); }),
+      ]),
+    ]));
+  }
+
+  function showGameOver(info, onContinue) {
+    info = info || {};
+    const lost = info.lost || [];
+    let lostEl;
+    if (lost.length) {
+      lostEl = h('div', { class: 'lost' }, [h('div', { class: 'sub-h bad', text: 'ELVESZETT ALKATRÉSZEK' }),
+        h('ul', null, lost.map((p) => {
+          let d; try { d = E().describePart(p); } catch (e) { d = null; }
+          return h('li', { text: d ? d.name + ' ' + d.tierLabel : (cfg.parts[p.partId] ? cfg.parts[p.partId].name : p.partId) + ' ' + (cfg.tierLabels[p.tier] || '') });
+        }))]);
+    } else lostEl = h('div', { class: 'okmsg', text: 'Minden fejlesztésed megmaradt.' });
+    mount(screenBox('small', [
+      h('h2', { class: 'ui-h bad', text: 'JÁTÉK VÉGE' }),
+      lostEl,
+      h('div', { class: 'sum' }, [
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Megszerzett kredit' }), h('span', { class: 'sv', text: fmt(info.runCredits || 0) })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Elért szektor' }), h('span', { class: 'sv', text: String(info.sector || 1) })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Elért kötelék' }), h('span', { class: 'sv', text: String(info.screen || 1) })]),
+      ]),
+      btn('TOVÁBB', 'primary big', () => { hideAll(); if (onContinue) onContinue(); }),
+    ]));
+  }
+
+  GE.UI = { showMainMenu, showHangar, showPause, showGameOver, hideAll: () => hideAll(), toast };
+})(globalThis.GE = globalThis.GE || {});
