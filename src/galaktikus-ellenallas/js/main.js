@@ -163,31 +163,54 @@
     GE.UI.showGameOver(info, showMenu);
   }
 
+  // ---------- Győzelem ----------
+  function victory(bonus) {
+    appMode = 'victory';
+    GE.Input.setEnabled(false);
+    GE.Input.showTouchControls(false);
+    pilot.won = true;
+    pilot.wins = (pilot.wins || 0) + 1;
+    music('menu');
+    save();
+    GE.UI.showVictory({ pilot, bonus, runCredits: game.runCredits }, {
+      onEndless: () => {
+        GE.Game.continueEndless(game);
+        appMode = 'game';
+        GE.Input.setEnabled(true);
+        GE.Input.showTouchControls(true);
+        music('battle');
+      },
+      onMenu: () => { save(); showMenu(); },
+    });
+  }
+
   // ---------- Ciklus ----------
   let last = performance.now();
   function frame(now) {
     let dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
-    if (appMode === 'game' && game) {
-      const inp = GE.Input.poll();
+    if ((appMode === 'game' || appMode === 'victory') && game) {
+      const inp = appMode === 'game' ? GE.Input.poll() : { left: false, right: false, fire: false, shield: false, dragDX: 0, secondary: null, cycleSecondary: false, hangar: false };
       if (inp.pause) pause();
       else {
         GE.Game.update(game, dt, inp);
+        const vic = game.events.find((e) => e.type === 'victory');
         if (game.events.length) {
           processEvents(game.events);
           GE.Render.handleEvents(game.events);
           if (audioReady) GE.Audio.handleEvents(game.events);
           game.events.length = 0;
         }
-        if (game.mode === 'hangar') openHangar(true);
+        if (vic) victory(vic.bonus);
+        else if (game.mode === 'hangar') openHangar(true);
         else if (game.mode === 'gameover') gameOver();
       }
     }
     if (dirty && (saveTimer += dt) > 3) save();
 
     const showGame = game && appMode !== 'menu';
-    GE.Render.draw(showGame ? game : null, appMode === 'game' ? dt : 0, {
+    GE.Render.draw(showGame ? game : null, (appMode === 'game' || appMode === 'victory') ? dt : 0, {
       mouse: GE.Input.mouse,
       touch: GE.Input.isTouch,
       paused: appMode !== 'game',

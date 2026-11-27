@@ -295,6 +295,14 @@
     [60, 64, 67, 72, 76].forEach((m) => tone({ type: 'triangle', f: mtof(m), t: c, dur: 1.8, vol: 0.1, att: 0.02, rel: 1.0 }));
     [72, 79, 84].forEach((m) => tone({ type: 'sine', f: mtof(m), t: c + 0.1, dur: 1.6, vol: 0.06, att: 0.02, rel: 1.0 }));
   };
+  S.victory = () => {
+    const t = now();
+    // diadalmas fanfár: C-dúr felfutás, majd kitartott akkord
+    [60, 64, 67, 72, 67, 72, 76, 79].forEach((m, i) => tone({ type: 'square', f: mtof(m), t: t + i * 0.13, dur: 0.18, vol: 0.06, lp: 3200 }));
+    [48, 55, 60].forEach((m) => tone({ type: 'triangle', f: mtof(m), t: t + 1.05, dur: 2.6, vol: 0.12, att: 0.03, rel: 1.4 }));
+    [72, 76, 79, 84].forEach((m) => tone({ type: 'triangle', f: mtof(m), t: t + 1.05, dur: 2.4, vol: 0.07, att: 0.03, rel: 1.4 }));
+    noise({ type: 'highpass', f: 6000, f2: 9000, dur: 1.6, vol: 0.04, att: 0.02, rel: 1.2, t: t + 1.05 });
+  };
   S.playerDie = () => {
     boom(0.45, 1.1, 130);
     tone({ type: 'sawtooth', f: 700, f2: 60, dur: 1.2, vol: 0.1, lp: 2000, lpEnd: 150 });

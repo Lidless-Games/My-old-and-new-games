@@ -169,21 +169,21 @@
   }
 
   // ======================= RANGLISTA =======================
-  function showLeaderboard(db, back, diff) {
-    diff = diff || (db.lastPilotKey && db.pilots[db.lastPilotKey] ? db.pilots[db.lastPilotKey].difficulty : 'normal');
-    const tabs = h('div', { class: 'tabs' }, cfg.difficultyOrder.map((d) =>
-      btn(cfg.difficulties[d].label.toUpperCase(), 'tab d-' + d + (d === diff ? ' sel' : ''), () => showLeaderboard(db, back, d))));
-    const rows = GE.Storage.leaderboard(db, diff);
+  function showLeaderboard(db, back) {
+    const rows = GE.Storage.leaderboard(db);
+    const result = (r) => r.won ? '★ GYŐZÖTT' + (r.wins > 1 ? ' ×' + r.wins : '') : (r.bestSector ? r.bestSector + '. szektor / ' + r.bestScreen + '.' : '–');
     const table = h('table', { class: 'lb' }, [
-      h('thead', null, h('tr', null, ['Helyezés', 'Pilóta', 'Elköltött kredit', 'Legjobb (szektor/kötelék)'].map((t) => h('th', { text: t })))),
-      h('tbody', null, rows.length ? rows.slice(0, 50).map((r, i) => h('tr', { class: i < 3 ? 'top' : '' }, [
+      h('thead', null, h('tr', null, ['#', 'Pilóta', 'Nehézség', 'Eredmény', 'Elköltött kredit'].map((t) => h('th', { text: t })))),
+      h('tbody', null, rows.length ? rows.slice(0, 100).map((r, i) => h('tr', { class: (i < 3 ? 'top' : '') + (r.won ? ' won' : '') }, [
         h('td', { text: (i + 1) + '.' }), h('td', { class: 'nm', text: r.name }),
-        h('td', { text: fmt(r.spentTotal) }), h('td', { text: r.bestSector ? r.bestSector + ' / ' + r.bestScreen : '–' }),
-      ])) : h('tr', null, h('td', { colspan: 4, class: 'empty', text: 'Még nincs pilóta ezen a nehézségen.' }))),
+        h('td', { class: 'df d-' + r.difficulty, text: (cfg.difficulties[r.difficulty] || {}).label || r.difficulty }),
+        h('td', { class: r.won ? 'win' : '', text: result(r) }),
+        h('td', { class: 'num', text: fmt(r.spentTotal) }),
+      ])) : h('tr', null, h('td', { colspan: 5, class: 'empty', text: 'Még nincs pilóta.' }))),
     ]);
     mount(screenBox('wide', [
-      heading('RANGLISTA'), tabs,
-      h('div', { class: 'note', text: 'A rangsor az összes elköltött kredit alapján készül.' }),
+      heading('RANGLISTA'),
+      h('div', { class: 'note', text: 'Sorrend: nehézség (a Nehéz elöl), azon belül a győztesek, majd az összes elköltött kredit. Győzelem: a ' + cfg.finalSector + '. szektor főanyahajójának legyőzése.' }),
       h('div', { class: 'tbl-wrap' }, table),
       btn('VISSZA', 'primary', back),
     ]));
@@ -257,7 +257,8 @@
       sec('ELLENSÉGEK', enemies),
       sec('IDEIGLENES ERŐSÍTÉSEK', [h('div', { class: 'note', text: 'Leeső kapszulák – szedd fel őket!' })].concat(temps)),
       sec('ALKATRÉSZEK', [h('p', { text: 'Az alkatrészek tartósak: a hangárban beszerelheted, fejlesztheted (Mk I–III), eladhatod őket. A harcban leeső arany dobozok ingyen alkatrészt adnak. Üres helyen beépített alapfelszerelés működik (alaplézer, alappajzs). A halálkor elvesző alkatrészek a nehézségtől függnek.' })]),
-      sec('KREDIT ÉS RANGLISTA', [h('p', { text: 'Ellenségek lelövésével kreditet szerzel, amit a hangárban költhetsz. A ranglista az összes elköltött kredit alapján készül.' })]),
+      sec('CÉL ÉS GYŐZELEM', [h('p', { text: 'Minden szektor 5 kötelékből és egy anyahajóból áll. A ' + cfg.finalSector + '. szektor végén az Inváziós főanyahajó vár: ha legyőzöd, elhárítottad az inváziót és győztél. Utána végtelen módban is folytathatod.' })]),
+      sec('KREDIT ÉS RANGLISTA', [h('p', { text: 'Ellenségek lelövésével kreditet szerzel, amit a hangárban költhetsz. A ranglista sorrendje: nehézség (a Nehéz elöl), azon belül a győztesek, majd az összes elköltött kredit.' })]),
       sec('HANGÁR', [h('p', { text: 'Bármikor visszavonulhatsz a hangárba (H). A hajód kiválik a harcból, a raj eltávolodik – mire visszatérsz, a kötelék újra teljes.' })]),
       btn('VISSZA', 'primary', back),
     ]));
@@ -528,5 +529,25 @@
     ]));
   }
 
-  GE.UI = { showMainMenu, showHangar, showPause, showGameOver, hideAll: () => hideAll(), toast };
+  function showVictory(info, cb) {
+    info = info || {}; cb = cb || {};
+    const p = info.pilot || {};
+    mount(screenBox('small victory', [
+      h('h2', { class: 'ui-h win', text: 'GRATULÁLOK!' }),
+      h('div', { class: 'okmsg big', text: 'Sikeresen elhárítottad az inváziót!' }),
+      h('div', { class: 'note', text: 'Az Inváziós főanyahajó megsemmisült, a galaxis ismét szabad. A győzelmed felkerült a ranglistára.' }),
+      h('div', { class: 'sum' }, [
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Pilóta' }), h('span', { class: 'sv', text: p.name || '' })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Nehézség' }), h('span', { class: 'sv', text: (cfg.difficulties[p.difficulty] || {}).label || '' })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Győzelmi jutalom' }), h('span', { class: 'sv', text: '+' + fmt(info.bonus || 0) })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Megszerzett kredit (menet)' }), h('span', { class: 'sv', text: fmt(info.runCredits || 0) })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Győzelmek száma' }), h('span', { class: 'sv', text: String(p.wins || 1) })]),
+      ]),
+      btn('VÉGTELEN FOLYTATÁS', 'good big', () => { hideAll(); if (cb.onEndless) cb.onEndless(); }),
+      h('div', { class: 'note', text: 'Harcolj tovább a ' + (cfg.finalSector + 1) + '. szektortól még több kreditért – a győzelmed már nem veszhet el.' }),
+      btn('VISSZA A MENÜBE', 'primary', () => { hideAll(); if (cb.onMenu) cb.onMenu(); }),
+    ]));
+  }
+
+  GE.UI = { showMainMenu, showHangar, showPause, showGameOver, showVictory, hideAll: () => hideAll(), toast };
 })(globalThis.GE = globalThis.GE || {});

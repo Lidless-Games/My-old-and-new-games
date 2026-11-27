@@ -96,11 +96,15 @@
       return pilot;
     },
 
+    // Egy közös lista: nehézség (Nehéz elöl), majd győzelem, majd elköltött kredit.
     leaderboard(db, difficulty) {
+      const rank = (d) => { const i = cfg.difficultyOrder.indexOf(d); return i < 0 ? -1 : i; };
       return Object.values(db.pilots)
-        .filter((p) => p.difficulty === difficulty)
-        .map((p) => ({ name: p.name, spentTotal: p.spentTotal, bestSector: p.bestSector, bestScreen: p.bestScreen }))
-        .sort((a, b) => b.spentTotal - a.spentTotal || b.bestSector - a.bestSector || b.bestScreen - a.bestScreen);
+        .filter((p) => !difficulty || p.difficulty === difficulty)
+        .map((p) => ({ name: p.name, difficulty: p.difficulty, won: !!p.won, wins: p.wins || 0,
+                       spentTotal: p.spentTotal, bestSector: p.bestSector, bestScreen: p.bestScreen }))
+        .sort((a, b) => rank(b.difficulty) - rank(a.difficulty) || (b.won - a.won) || b.spentTotal - a.spentTotal
+                        || b.bestSector - a.bestSector || b.bestScreen - a.bestScreen);
     },
   };
   GE.Storage = Storage;

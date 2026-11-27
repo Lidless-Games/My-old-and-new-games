@@ -505,7 +505,15 @@
         emit(game, { type: 'waveClear', bonus });
         setMode(game, 'clear');
       } else if (game.mode === 'clear' && game.modeTime >= c.clearTime) {
-        advanceScreen(game);
+        if (game.sector === c.finalSector && game.screen === c.screens.length && !game.endless) {
+          // Az invázió elhárítva!
+          game.runCredits += c.victoryBonus;
+          emit(game, { type: 'credits', x: c.W / 2, y: c.H / 2, amount: c.victoryBonus });
+          emit(game, { type: 'victory', bonus: c.victoryBonus });
+          if (p.shieldOn) { p.shieldOn = false; emit(game, { type: 'shieldOff' }); }
+          game.enemyBullets.length = 0;
+          setMode(game, 'victory');
+        } else advanceScreen(game);
       }
     } else if (mode === 'retreat') {
       p.x += game.retreatDir * 320 * dt;
@@ -526,6 +534,16 @@
       if (game.modeTime >= c.player.returnTime) {
         p.y = c.player.y;
         setMode(game, 'play');
+      }
+    } else if (mode === 'victory') {
+      // ünnepi tűzijáték a háttérben
+      updateBullets(game, dt);
+      game._fw = (game._fw || 0) - dt;
+      if (game._fw <= 0) {
+        game._fw = 0.25 + game.rng() * 0.35;
+        const cols = ['#ffd84f', '#4fd1ff', '#ff4fd8', '#7dff8a', '#ff7b4f'];
+        emit(game, { type: 'explosion', x: 80 + game.rng() * (c.W - 160), y: 150 + game.rng() * 600,
+                     size: game.rng() < 0.3 ? 'l' : 'm', color: cols[Math.floor(game.rng() * cols.length)] });
       }
     } else if (mode === 'dying') {
       if (GE.Enemies) GE.Enemies.update(game, edt);
@@ -552,5 +570,11 @@
     spawnWave(game);
   }
 
-  GE.Game = { create, update, requestRetreat, resumeFromHangar, applyStats, repair };
+  // Győzelem után folytatás végtelen módban (10. szektortól).
+  function continueEndless(game) {
+    game.endless = true;
+    advanceScreen(game);
+  }
+
+  GE.Game = { create, update, requestRetreat, resumeFromHangar, applyStats, repair, continueEndless };
 })(globalThis.GE = globalThis.GE || {});

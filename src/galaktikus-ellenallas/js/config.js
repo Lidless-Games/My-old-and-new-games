@@ -204,6 +204,15 @@
     credit: 1 + 0.5 * (s - 1),
   });
 
+  // ---------- Győzelem ----------
+  C.finalSector = 9;   // a 9. szektor anyahajója után: az invázió elhárítva
+  C.finalBoss = {
+    name: 'Inváziós főanyahajó', scale: 1.3, hpMul: 2.0, turretHpMul: 1.5,
+    y: 240, turretOffsets: [[-185, 84], [-110, 100], [-37, 108], [37, 108], [110, 100], [185, 84]],
+    turretFire: 1.1, coreFire: 1.5, spawnInterval: 3.5, beamInterval: 4.5,
+  };
+  C.victoryBonus = 5000;
+
   C.enemyBullet = { speed: 380, bombSpeed: 260, r: 6, dmg: 1 };
   C.waveClearBonus = (screen, sector) => 50 * screen * sector;
   C.clearTime = 2.0;   // "KÖTELÉK MEGSEMMISÍTVE" kiírás ideje

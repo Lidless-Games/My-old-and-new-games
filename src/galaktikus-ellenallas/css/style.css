@@ -183,3 +183,12 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 .t-swap { left: 50%; bottom: 0.6%; transform: translateX(-50%); width: 7cqw; height: 5cqw; font-size: 3cqw; opacity: 0.25; border-radius: 1cqw; }
 #touch-layer.swapped .t-shield { left: auto; right: 2%; } #touch-layer.swapped .t-cycle { left: auto; right: 2%; }
 #touch-layer.swapped .t-hangar { right: auto; left: 2%; } #touch-layer.swapped .t-pause { right: auto; left: 2%; }
+
+/* ---------- győzelem, ranglista ---------- */
+.ui-h.win { color: var(--ye); text-shadow: 0 0 0.6em rgba(255, 216, 79, 0.7); text-align: center; font-size: 2em; }
+.okmsg.big { font-size: 1.15em; text-align: center; }
+.lb tr.won td { background: rgba(255, 216, 79, 0.07); }
+.lb td.win { color: var(--ye); font-weight: 900; white-space: nowrap; }
+.lb td.num { text-align: right; white-space: nowrap; }
+.lb td.df { white-space: nowrap; }
+.lb td.d-hard { color: #ff6d8f; } .lb td.d-normal { color: #7fe8ff; } .lb td.d-easy { color: #7dff8a; }

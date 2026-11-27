@@ -20,6 +20,11 @@
       col: 0, row: 0, t: 0, vx: 0, vy: 0, stun: 0, flash: 0, invuln: false, attachedTo: null, data: {} };
   }
 
+  // A 9. szektorban (C.finalSector) erősebb, nagyobb főanyahajó jön.
+  function bossCfg(game) {
+    return (game.sector === CFG.finalSector) ? Object.assign({}, BS, CFG.finalBoss) : BS;
+  }
+
   // ---------- raj ----------
   function slotPos(game, e) {
     const f = game.formation;
@@ -38,7 +43,7 @@
     if (!game.enemyBullets) game.enemyBullets = [];
     if (!game.events) game.events = [];
     const isBoss = !!scr.boss;
-    const yOff = isBoss ? BS.y + 175 - FM.top : 0;   // a boss alatt sorakozik a drónsor
+    const yOff = isBoss ? bossCfg(game).y + 175 - FM.top : 0;   // a boss alatt sorakozik a drónsor
     let maxBx = 0;
     const list = [];
     scr.rows.forEach((row, ri) => {
@@ -82,18 +87,25 @@
     }
 
     if (isBoss) {
+      const BC = bossCfg(game), fin = game.sector === CFG.finalSector;
       const core = mk(game, 'bossCore');
+      if (fin) {
+        core.hp = core.maxHp = Math.ceil(core.hp * BC.hpMul);
+        core.w = Math.round(core.w * BC.scale); core.h = Math.round(core.h * BC.scale);
+        core.data.final = true;
+      }
       core.x = W / 2; core.y = -170; core.invuln = true; core.state = 'enter';
       core.data.ph = 0; core.data.A = 190;
       game.enemies.push(core);
-      BS.turretOffsets.forEach((off, i) => {
+      bossCfg(game).turretOffsets.forEach((off, i) => {
         const t = mk(game, 'bossTurret');
+        if (fin) t.hp = t.maxHp = Math.ceil(t.hp * BC.turretHpMul);
         t.attachedTo = core.id; t.state = 'formation';
         t.data.idx = i; t.data.cd = 1.5 + game.rng() * 1.5;
         t.x = core.x + off[0]; t.y = core.y + off[1];
         game.enemies.push(t);
       });
-      game.boss = { coreId: core.id, phase: 1 };
+      game.boss = { coreId: core.id, phase: 1, final: fin };
       emit(game, { type: 'bossAppear' });
     } else {
       game.boss = null;
@@ -308,7 +320,7 @@
     for (const e of game.enemies) if (!e.dead && e.attachedTo === core.id) alive++;
     if (b.phase === 1 && alive === 0 && core.state !== 'enter') {
       b.phase = 2; core.invuln = false;
-      core.data.fcd = 1; core.data.beamT = BS.beamInterval * 0.7; core.data.spawnT = BS.spawnInterval * 0.6;
+      core.data.fcd = 1; core.data.beamT = bossCfg(game).beamInterval * 0.7; core.data.spawnT = bossCfg(game).spawnInterval * 0.6;
       emit(game, { type: 'bossPhase', phase: 2 });
     } else if (b.phase === 1 && alive === 0) {
       core.invuln = false;
@@ -331,17 +343,17 @@
     if (core.state === 'enter') {
       if (!stunned) core.t += dt;
       const u = clamp(core.t / 2, 0, 1);
-      core.y = -170 + (BS.y + 170) * (1 - (1 - u) * (1 - u));
+      core.y = -170 + (bossCfg(game).y + 170) * (1 - (1 - u) * (1 - u));
       if (u >= 1) core.state = 'formation';
     } else if (!stunned) {
-      d.ph += dt * BS.speed * speedK / d.A;
+      d.ph += dt * bossCfg(game).speed * speedK / d.A;
       core.x = W / 2 + Math.sin(d.ph) * d.A;
     }
     let alive = 0;
     for (const e of game.enemies) {
       if (e.dead || e.attachedTo !== core.id) continue;
       alive++;
-      const off = BS.turretOffsets[e.data.idx];
+      const off = bossCfg(game).turretOffsets[e.data.idx];
       e.x = core.x + off[0]; e.y = core.y + off[1];
     }
     if (alive > 0) core.invuln = true;
@@ -357,7 +369,7 @@
           const dir = aimDir(game, e.x, e.y + 20);
           pushBullet(game, e.x, e.y + 20, dir[0] * bs, dir[1] * bs);
           emit(game, { type: 'enemyShot', kind: 'single', x: e.x, y: e.y });
-          e.data.cd = (0.7 + 0.6 * game.rng()) / (BS.turretFire * m);
+          e.data.cd = (0.7 + 0.6 * game.rng()) / (bossCfg(game).turretFire * m);
         }
       }
       return;
@@ -372,16 +384,16 @@
         pushBullet(game, x, y, Math.cos(a) * bs, Math.sin(a) * bs);
       }
       emit(game, { type: 'enemyShot', kind: 'spread', x, y });
-      d.fcd = (0.8 + 0.4 * game.rng()) / (BS.coreFire * m);
+      d.fcd = (0.8 + 0.4 * game.rng()) / (bossCfg(game).coreFire * m);
     }
     d.beamT -= dt * (ph3 ? 1.4 : 1);
     if (d.beamT <= 0) {
       createBeam(game, core, 44, 1.0, 1.2, 0);
-      d.beamT = BS.beamInterval;
+      d.beamT = bossCfg(game).beamInterval;
     }
     d.spawnT -= dt * (ph3 ? 1.5 : 1);
     if (d.spawnT <= 0) {
-      d.spawnT = BS.spawnInterval;
+      d.spawnT = bossCfg(game).spawnInterval;
       let n = 0;
       for (const e of game.enemies) if (!e.dead && e.data.summoned) n++;
       if (n <= 4) {

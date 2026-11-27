@@ -234,6 +234,7 @@
       if (vx * vx + vy * vy > 100) ctx.rotate(clamp(Math.atan2(-vx, Math.max(vy, 20)), -1.1, 1.1));
     }
     if (e.state === 'retreat' || (e.state === 'return' && (e.vy || 0) < 0)) ctx.globalAlpha = 0.85;
+    if (e.data && e.data.final) { const k = (cfg().finalBoss && cfg().finalBoss.scale) || 1.3; ctx.scale(k, k); }
     if (!GE.Art.draw(ctx, style, type, 0, 0, frame, flash)) { ctx.fillStyle = e.flash > 0 ? '#fff' : (cfg().enemies && cfg().enemies[type] ? cfg().enemies[type].color : '#f0f'); ctx.fillRect(-e.w / 2, -e.h / 2, e.w, e.h); }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -534,7 +535,8 @@
       if (core) {
         let tur = 0; for (let i = 0; i < es.length; i++) if (es[i].type === 'bossTurret' && es[i].hp > 0) tur++;
         const bw = 440, bx = (W - bw) / 2, frac = core.hp / Math.max(1, core.maxHp || core.hp);
-        txt(core.invuln ? 'ANYAHAJÓ – VÉDŐPAJZS (' + tur + ' TORONY)' : 'ANYAHAJÓ', W / 2, 68, 16, core.invuln ? '#7fe8ff' : '#ff6a6a', 'center');
+        const bn = g.boss.final ? 'FŐANYAHAJÓ' : 'ANYAHAJÓ';
+        txt(core.invuln ? bn + ' – VÉDŐPAJZS (' + tur + ' TORONY)' : bn, W / 2, 68, 16, core.invuln ? '#7fe8ff' : '#ff6a6a', 'center');
         bar(bx, 80, bw, 14, frac, core.invuln ? '#4f8aff' : '#ff4f4f');
         if (core.invuln) { ctx.fillStyle = 'rgba(255,255,255,0.12)'; for (let i = 0; i < bw; i += 16) ctx.fillRect(bx + i, 80, 8, 14); }
       }
@@ -624,7 +626,8 @@
       ctx.fillStyle = blink ? 'rgba(255,0,0,0.35)' : 'rgba(255,0,0,0.15)'; ctx.fillRect(0, 400, W, 150);
       ctx.fillStyle = '#ff3a3a'; ctx.fillRect(0, 400, W, 6); ctx.fillRect(0, 544, W, 6);
       txt('FIGYELEM!', cx, 446, 44, blink ? '#ffffff' : '#ff4f4f', 'center');
-      txt('ANYAHAJÓ', cx, 504, 44, blink ? '#ff4f4f' : '#ffffff', 'center');
+      const fin = g && g.boss && g.boss.final;
+      txt(fin ? 'INVÁZIÓS FŐANYAHAJÓ' : 'ANYAHAJÓ', cx, 504, fin ? 34 : 44, blink ? '#ff4f4f' : '#ffffff', 'center');
       ctx.globalAlpha = 1;
     }
     // szektor/kötelék szalag

@@ -192,6 +192,15 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 #touch-layer.swapped .t-shield { left: auto; right: 2%; } #touch-layer.swapped .t-cycle { left: auto; right: 2%; }
 #touch-layer.swapped .t-hangar { right: auto; left: 2%; } #touch-layer.swapped .t-pause { right: auto; left: 2%; }
 
+/* ---------- győzelem, ranglista ---------- */
+.ui-h.win { color: var(--ye); text-shadow: 0 0 0.6em rgba(255, 216, 79, 0.7); text-align: center; font-size: 2em; }
+.okmsg.big { font-size: 1.15em; text-align: center; }
+.lb tr.won td { background: rgba(255, 216, 79, 0.07); }
+.lb td.win { color: var(--ye); font-weight: 900; white-space: nowrap; }
+.lb td.num { text-align: right; white-space: nowrap; }
+.lb td.df { white-space: nowrap; }
+.lb td.d-hard { color: #ff6d8f; } .lb td.d-normal { color: #7fe8ff; } .lb td.d-easy { color: #7dff8a; }
+
 </style>
 </head>
 <body>
@@ -407,6 +416,15 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     credit: 1 + 0.5 * (s - 1),
   });
 
+  // ---------- Győzelem ----------
+  C.finalSector = 9;   // a 9. szektor anyahajója után: az invázió elhárítva
+  C.finalBoss = {
+    name: 'Inváziós főanyahajó', scale: 1.3, hpMul: 2.0, turretHpMul: 1.5,
+    y: 240, turretOffsets: [[-185, 84], [-110, 100], [-37, 108], [37, 108], [110, 100], [185, 84]],
+    turretFire: 1.1, coreFire: 1.5, spawnInterval: 3.5, beamInterval: 4.5,
+  };
+  C.victoryBonus = 5000;
+
   C.enemyBullet = { speed: 380, bombSpeed: 260, r: 6, dmg: 1 };
   C.waveClearBonus = (screen, sector) => 50 * screen * sector;
   C.clearTime = 2.0;   // "KÖTELÉK MEGSEMMISÍTVE" kiírás ideje
@@ -513,11 +531,15 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       return pilot;
     },
 
+    // Egy közös lista: nehézség (Nehéz elöl), majd győzelem, majd elköltött kredit.
     leaderboard(db, difficulty) {
+      const rank = (d) => { const i = cfg.difficultyOrder.indexOf(d); return i < 0 ? -1 : i; };
       return Object.values(db.pilots)
-        .filter((p) => p.difficulty === difficulty)
-        .map((p) => ({ name: p.name, spentTotal: p.spentTotal, bestSector: p.bestSector, bestScreen: p.bestScreen }))
-        .sort((a, b) => b.spentTotal - a.spentTotal || b.bestSector - a.bestSector || b.bestScreen - a.bestScreen);
+        .filter((p) => !difficulty || p.difficulty === difficulty)
+        .map((p) => ({ name: p.name, difficulty: p.difficulty, won: !!p.won, wins: p.wins || 0,
+                       spentTotal: p.spentTotal, bestSector: p.bestSector, bestScreen: p.bestScreen }))
+        .sort((a, b) => rank(b.difficulty) - rank(a.difficulty) || (b.won - a.won) || b.spentTotal - a.spentTotal
+                        || b.bestSector - a.bestSector || b.bestScreen - a.bestScreen);
     },
   };
   GE.Storage = Storage;
@@ -792,6 +814,11 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       col: 0, row: 0, t: 0, vx: 0, vy: 0, stun: 0, flash: 0, invuln: false, attachedTo: null, data: {} };
   }
 
+  // A 9. szektorban (C.finalSector) erősebb, nagyobb főanyahajó jön.
+  function bossCfg(game) {
+    return (game.sector === CFG.finalSector) ? Object.assign({}, BS, CFG.finalBoss) : BS;
+  }
+
   // ---------- raj ----------
   function slotPos(game, e) {
     const f = game.formation;
@@ -810,7 +837,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     if (!game.enemyBullets) game.enemyBullets = [];
     if (!game.events) game.events = [];
     const isBoss = !!scr.boss;
-    const yOff = isBoss ? BS.y + 175 - FM.top : 0;   // a boss alatt sorakozik a drónsor
+    const yOff = isBoss ? bossCfg(game).y + 175 - FM.top : 0;   // a boss alatt sorakozik a drónsor
     let maxBx = 0;
     const list = [];
     scr.rows.forEach((row, ri) => {
@@ -854,18 +881,25 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     }
 
     if (isBoss) {
+      const BC = bossCfg(game), fin = game.sector === CFG.finalSector;
       const core = mk(game, 'bossCore');
+      if (fin) {
+        core.hp = core.maxHp = Math.ceil(core.hp * BC.hpMul);
+        core.w = Math.round(core.w * BC.scale); core.h = Math.round(core.h * BC.scale);
+        core.data.final = true;
+      }
       core.x = W / 2; core.y = -170; core.invuln = true; core.state = 'enter';
       core.data.ph = 0; core.data.A = 190;
       game.enemies.push(core);
-      BS.turretOffsets.forEach((off, i) => {
+      bossCfg(game).turretOffsets.forEach((off, i) => {
         const t = mk(game, 'bossTurret');
+        if (fin) t.hp = t.maxHp = Math.ceil(t.hp * BC.turretHpMul);
         t.attachedTo = core.id; t.state = 'formation';
         t.data.idx = i; t.data.cd = 1.5 + game.rng() * 1.5;
         t.x = core.x + off[0]; t.y = core.y + off[1];
         game.enemies.push(t);
       });
-      game.boss = { coreId: core.id, phase: 1 };
+      game.boss = { coreId: core.id, phase: 1, final: fin };
       emit(game, { type: 'bossAppear' });
     } else {
       game.boss = null;
@@ -1080,7 +1114,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     for (const e of game.enemies) if (!e.dead && e.attachedTo === core.id) alive++;
     if (b.phase === 1 && alive === 0 && core.state !== 'enter') {
       b.phase = 2; core.invuln = false;
-      core.data.fcd = 1; core.data.beamT = BS.beamInterval * 0.7; core.data.spawnT = BS.spawnInterval * 0.6;
+      core.data.fcd = 1; core.data.beamT = bossCfg(game).beamInterval * 0.7; core.data.spawnT = bossCfg(game).spawnInterval * 0.6;
       emit(game, { type: 'bossPhase', phase: 2 });
     } else if (b.phase === 1 && alive === 0) {
       core.invuln = false;
@@ -1103,17 +1137,17 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     if (core.state === 'enter') {
       if (!stunned) core.t += dt;
       const u = clamp(core.t / 2, 0, 1);
-      core.y = -170 + (BS.y + 170) * (1 - (1 - u) * (1 - u));
+      core.y = -170 + (bossCfg(game).y + 170) * (1 - (1 - u) * (1 - u));
       if (u >= 1) core.state = 'formation';
     } else if (!stunned) {
-      d.ph += dt * BS.speed * speedK / d.A;
+      d.ph += dt * bossCfg(game).speed * speedK / d.A;
       core.x = W / 2 + Math.sin(d.ph) * d.A;
     }
     let alive = 0;
     for (const e of game.enemies) {
       if (e.dead || e.attachedTo !== core.id) continue;
       alive++;
-      const off = BS.turretOffsets[e.data.idx];
+      const off = bossCfg(game).turretOffsets[e.data.idx];
       e.x = core.x + off[0]; e.y = core.y + off[1];
     }
     if (alive > 0) core.invuln = true;
@@ -1129,7 +1163,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
           const dir = aimDir(game, e.x, e.y + 20);
           pushBullet(game, e.x, e.y + 20, dir[0] * bs, dir[1] * bs);
           emit(game, { type: 'enemyShot', kind: 'single', x: e.x, y: e.y });
-          e.data.cd = (0.7 + 0.6 * game.rng()) / (BS.turretFire * m);
+          e.data.cd = (0.7 + 0.6 * game.rng()) / (bossCfg(game).turretFire * m);
         }
       }
       return;
@@ -1144,16 +1178,16 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
         pushBullet(game, x, y, Math.cos(a) * bs, Math.sin(a) * bs);
       }
       emit(game, { type: 'enemyShot', kind: 'spread', x, y });
-      d.fcd = (0.8 + 0.4 * game.rng()) / (BS.coreFire * m);
+      d.fcd = (0.8 + 0.4 * game.rng()) / (bossCfg(game).coreFire * m);
     }
     d.beamT -= dt * (ph3 ? 1.4 : 1);
     if (d.beamT <= 0) {
       createBeam(game, core, 44, 1.0, 1.2, 0);
-      d.beamT = BS.beamInterval;
+      d.beamT = bossCfg(game).beamInterval;
     }
     d.spawnT -= dt * (ph3 ? 1.5 : 1);
     if (d.spawnT <= 0) {
-      d.spawnT = BS.spawnInterval;
+      d.spawnT = bossCfg(game).spawnInterval;
       let n = 0;
       for (const e of game.enemies) if (!e.dead && e.data.summoned) n++;
       if (n <= 4) {
@@ -1813,7 +1847,15 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
         emit(game, { type: 'waveClear', bonus });
         setMode(game, 'clear');
       } else if (game.mode === 'clear' && game.modeTime >= c.clearTime) {
-        advanceScreen(game);
+        if (game.sector === c.finalSector && game.screen === c.screens.length && !game.endless) {
+          // Az invázió elhárítva!
+          game.runCredits += c.victoryBonus;
+          emit(game, { type: 'credits', x: c.W / 2, y: c.H / 2, amount: c.victoryBonus });
+          emit(game, { type: 'victory', bonus: c.victoryBonus });
+          if (p.shieldOn) { p.shieldOn = false; emit(game, { type: 'shieldOff' }); }
+          game.enemyBullets.length = 0;
+          setMode(game, 'victory');
+        } else advanceScreen(game);
       }
     } else if (mode === 'retreat') {
       p.x += game.retreatDir * 320 * dt;
@@ -1834,6 +1876,16 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       if (game.modeTime >= c.player.returnTime) {
         p.y = c.player.y;
         setMode(game, 'play');
+      }
+    } else if (mode === 'victory') {
+      // ünnepi tűzijáték a háttérben
+      updateBullets(game, dt);
+      game._fw = (game._fw || 0) - dt;
+      if (game._fw <= 0) {
+        game._fw = 0.25 + game.rng() * 0.35;
+        const cols = ['#ffd84f', '#4fd1ff', '#ff4fd8', '#7dff8a', '#ff7b4f'];
+        emit(game, { type: 'explosion', x: 80 + game.rng() * (c.W - 160), y: 150 + game.rng() * 600,
+                     size: game.rng() < 0.3 ? 'l' : 'm', color: cols[Math.floor(game.rng() * cols.length)] });
       }
     } else if (mode === 'dying') {
       if (GE.Enemies) GE.Enemies.update(game, edt);
@@ -1860,7 +1912,13 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     spawnWave(game);
   }
 
-  GE.Game = { create, update, requestRetreat, resumeFromHangar, applyStats, repair };
+  // Győzelem után folytatás végtelen módban (10. szektortól).
+  function continueEndless(game) {
+    game.endless = true;
+    advanceScreen(game);
+  }
+
+  GE.Game = { create, update, requestRetreat, resumeFromHangar, applyStats, repair, continueEndless };
 })(globalThis.GE = globalThis.GE || {});
 
 </script>
@@ -2421,6 +2479,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       if (vx * vx + vy * vy > 100) ctx.rotate(clamp(Math.atan2(-vx, Math.max(vy, 20)), -1.1, 1.1));
     }
     if (e.state === 'retreat' || (e.state === 'return' && (e.vy || 0) < 0)) ctx.globalAlpha = 0.85;
+    if (e.data && e.data.final) { const k = (cfg().finalBoss && cfg().finalBoss.scale) || 1.3; ctx.scale(k, k); }
     if (!GE.Art.draw(ctx, style, type, 0, 0, frame, flash)) { ctx.fillStyle = e.flash > 0 ? '#fff' : (cfg().enemies && cfg().enemies[type] ? cfg().enemies[type].color : '#f0f'); ctx.fillRect(-e.w / 2, -e.h / 2, e.w, e.h); }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -2721,7 +2780,8 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       if (core) {
         let tur = 0; for (let i = 0; i < es.length; i++) if (es[i].type === 'bossTurret' && es[i].hp > 0) tur++;
         const bw = 440, bx = (W - bw) / 2, frac = core.hp / Math.max(1, core.maxHp || core.hp);
-        txt(core.invuln ? 'ANYAHAJÓ – VÉDŐPAJZS (' + tur + ' TORONY)' : 'ANYAHAJÓ', W / 2, 68, 16, core.invuln ? '#7fe8ff' : '#ff6a6a', 'center');
+        const bn = g.boss.final ? 'FŐANYAHAJÓ' : 'ANYAHAJÓ';
+        txt(core.invuln ? bn + ' – VÉDŐPAJZS (' + tur + ' TORONY)' : bn, W / 2, 68, 16, core.invuln ? '#7fe8ff' : '#ff6a6a', 'center');
         bar(bx, 80, bw, 14, frac, core.invuln ? '#4f8aff' : '#ff4f4f');
         if (core.invuln) { ctx.fillStyle = 'rgba(255,255,255,0.12)'; for (let i = 0; i < bw; i += 16) ctx.fillRect(bx + i, 80, 8, 14); }
       }
@@ -2811,7 +2871,8 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       ctx.fillStyle = blink ? 'rgba(255,0,0,0.35)' : 'rgba(255,0,0,0.15)'; ctx.fillRect(0, 400, W, 150);
       ctx.fillStyle = '#ff3a3a'; ctx.fillRect(0, 400, W, 6); ctx.fillRect(0, 544, W, 6);
       txt('FIGYELEM!', cx, 446, 44, blink ? '#ffffff' : '#ff4f4f', 'center');
-      txt('ANYAHAJÓ', cx, 504, 44, blink ? '#ff4f4f' : '#ffffff', 'center');
+      const fin = g && g.boss && g.boss.final;
+      txt(fin ? 'INVÁZIÓS FŐANYAHAJÓ' : 'ANYAHAJÓ', cx, 504, fin ? 34 : 44, blink ? '#ff4f4f' : '#ffffff', 'center');
       ctx.globalAlpha = 1;
     }
     // szektor/kötelék szalag
@@ -3229,6 +3290,14 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     const c = t + 1.7;
     [60, 64, 67, 72, 76].forEach((m) => tone({ type: 'triangle', f: mtof(m), t: c, dur: 1.8, vol: 0.1, att: 0.02, rel: 1.0 }));
     [72, 79, 84].forEach((m) => tone({ type: 'sine', f: mtof(m), t: c + 0.1, dur: 1.6, vol: 0.06, att: 0.02, rel: 1.0 }));
+  };
+  S.victory = () => {
+    const t = now();
+    // diadalmas fanfár: C-dúr felfutás, majd kitartott akkord
+    [60, 64, 67, 72, 67, 72, 76, 79].forEach((m, i) => tone({ type: 'square', f: mtof(m), t: t + i * 0.13, dur: 0.18, vol: 0.06, lp: 3200 }));
+    [48, 55, 60].forEach((m) => tone({ type: 'triangle', f: mtof(m), t: t + 1.05, dur: 2.6, vol: 0.12, att: 0.03, rel: 1.4 }));
+    [72, 76, 79, 84].forEach((m) => tone({ type: 'triangle', f: mtof(m), t: t + 1.05, dur: 2.4, vol: 0.07, att: 0.03, rel: 1.4 }));
+    noise({ type: 'highpass', f: 6000, f2: 9000, dur: 1.6, vol: 0.04, att: 0.02, rel: 1.2, t: t + 1.05 });
   };
   S.playerDie = () => {
     boom(0.45, 1.1, 130);
@@ -3819,21 +3888,21 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
   }
 
   // ======================= RANGLISTA =======================
-  function showLeaderboard(db, back, diff) {
-    diff = diff || (db.lastPilotKey && db.pilots[db.lastPilotKey] ? db.pilots[db.lastPilotKey].difficulty : 'normal');
-    const tabs = h('div', { class: 'tabs' }, cfg.difficultyOrder.map((d) =>
-      btn(cfg.difficulties[d].label.toUpperCase(), 'tab d-' + d + (d === diff ? ' sel' : ''), () => showLeaderboard(db, back, d))));
-    const rows = GE.Storage.leaderboard(db, diff);
+  function showLeaderboard(db, back) {
+    const rows = GE.Storage.leaderboard(db);
+    const result = (r) => r.won ? '★ GYŐZÖTT' + (r.wins > 1 ? ' ×' + r.wins : '') : (r.bestSector ? r.bestSector + '. szektor / ' + r.bestScreen + '.' : '–');
     const table = h('table', { class: 'lb' }, [
-      h('thead', null, h('tr', null, ['Helyezés', 'Pilóta', 'Elköltött kredit', 'Legjobb (szektor/kötelék)'].map((t) => h('th', { text: t })))),
-      h('tbody', null, rows.length ? rows.slice(0, 50).map((r, i) => h('tr', { class: i < 3 ? 'top' : '' }, [
+      h('thead', null, h('tr', null, ['#', 'Pilóta', 'Nehézség', 'Eredmény', 'Elköltött kredit'].map((t) => h('th', { text: t })))),
+      h('tbody', null, rows.length ? rows.slice(0, 100).map((r, i) => h('tr', { class: (i < 3 ? 'top' : '') + (r.won ? ' won' : '') }, [
         h('td', { text: (i + 1) + '.' }), h('td', { class: 'nm', text: r.name }),
-        h('td', { text: fmt(r.spentTotal) }), h('td', { text: r.bestSector ? r.bestSector + ' / ' + r.bestScreen : '–' }),
-      ])) : h('tr', null, h('td', { colspan: 4, class: 'empty', text: 'Még nincs pilóta ezen a nehézségen.' }))),
+        h('td', { class: 'df d-' + r.difficulty, text: (cfg.difficulties[r.difficulty] || {}).label || r.difficulty }),
+        h('td', { class: r.won ? 'win' : '', text: result(r) }),
+        h('td', { class: 'num', text: fmt(r.spentTotal) }),
+      ])) : h('tr', null, h('td', { colspan: 5, class: 'empty', text: 'Még nincs pilóta.' }))),
     ]);
     mount(screenBox('wide', [
-      heading('RANGLISTA'), tabs,
-      h('div', { class: 'note', text: 'A rangsor az összes elköltött kredit alapján készül.' }),
+      heading('RANGLISTA'),
+      h('div', { class: 'note', text: 'Sorrend: nehézség (a Nehéz elöl), azon belül a győztesek, majd az összes elköltött kredit. Győzelem: a ' + cfg.finalSector + '. szektor főanyahajójának legyőzése.' }),
       h('div', { class: 'tbl-wrap' }, table),
       btn('VISSZA', 'primary', back),
     ]));
@@ -3907,7 +3976,8 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       sec('ELLENSÉGEK', enemies),
       sec('IDEIGLENES ERŐSÍTÉSEK', [h('div', { class: 'note', text: 'Leeső kapszulák – szedd fel őket!' })].concat(temps)),
       sec('ALKATRÉSZEK', [h('p', { text: 'Az alkatrészek tartósak: a hangárban beszerelheted, fejlesztheted (Mk I–III), eladhatod őket. A harcban leeső arany dobozok ingyen alkatrészt adnak. Üres helyen beépített alapfelszerelés működik (alaplézer, alappajzs). A halálkor elvesző alkatrészek a nehézségtől függnek.' })]),
-      sec('KREDIT ÉS RANGLISTA', [h('p', { text: 'Ellenségek lelövésével kreditet szerzel, amit a hangárban költhetsz. A ranglista az összes elköltött kredit alapján készül.' })]),
+      sec('CÉL ÉS GYŐZELEM', [h('p', { text: 'Minden szektor 5 kötelékből és egy anyahajóból áll. A ' + cfg.finalSector + '. szektor végén az Inváziós főanyahajó vár: ha legyőzöd, elhárítottad az inváziót és győztél. Utána végtelen módban is folytathatod.' })]),
+      sec('KREDIT ÉS RANGLISTA', [h('p', { text: 'Ellenségek lelövésével kreditet szerzel, amit a hangárban költhetsz. A ranglista sorrendje: nehézség (a Nehéz elöl), azon belül a győztesek, majd az összes elköltött kredit.' })]),
       sec('HANGÁR', [h('p', { text: 'Bármikor visszavonulhatsz a hangárba (H). A hajód kiválik a harcból, a raj eltávolodik – mire visszatérsz, a kötelék újra teljes.' })]),
       btn('VISSZA', 'primary', back),
     ]));
@@ -4178,7 +4248,27 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     ]));
   }
 
-  GE.UI = { showMainMenu, showHangar, showPause, showGameOver, hideAll: () => hideAll(), toast };
+  function showVictory(info, cb) {
+    info = info || {}; cb = cb || {};
+    const p = info.pilot || {};
+    mount(screenBox('small victory', [
+      h('h2', { class: 'ui-h win', text: 'GRATULÁLOK!' }),
+      h('div', { class: 'okmsg big', text: 'Sikeresen elhárítottad az inváziót!' }),
+      h('div', { class: 'note', text: 'Az Inváziós főanyahajó megsemmisült, a galaxis ismét szabad. A győzelmed felkerült a ranglistára.' }),
+      h('div', { class: 'sum' }, [
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Pilóta' }), h('span', { class: 'sv', text: p.name || '' })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Nehézség' }), h('span', { class: 'sv', text: (cfg.difficulties[p.difficulty] || {}).label || '' })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Győzelmi jutalom' }), h('span', { class: 'sv', text: '+' + fmt(info.bonus || 0) })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Megszerzett kredit (menet)' }), h('span', { class: 'sv', text: fmt(info.runCredits || 0) })]),
+        h('div', { class: 'sum-row' }, [h('span', { class: 'sl', text: 'Győzelmek száma' }), h('span', { class: 'sv', text: String(p.wins || 1) })]),
+      ]),
+      btn('VÉGTELEN FOLYTATÁS', 'good big', () => { hideAll(); if (cb.onEndless) cb.onEndless(); }),
+      h('div', { class: 'note', text: 'Harcolj tovább a ' + (cfg.finalSector + 1) + '. szektortól még több kreditért – a győzelmed már nem veszhet el.' }),
+      btn('VISSZA A MENÜBE', 'primary', () => { hideAll(); if (cb.onMenu) cb.onMenu(); }),
+    ]));
+  }
+
+  GE.UI = { showMainMenu, showHangar, showPause, showGameOver, showVictory, hideAll: () => hideAll(), toast };
 })(globalThis.GE = globalThis.GE || {});
 
 </script>
@@ -4348,31 +4438,54 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     GE.UI.showGameOver(info, showMenu);
   }
 
+  // ---------- Győzelem ----------
+  function victory(bonus) {
+    appMode = 'victory';
+    GE.Input.setEnabled(false);
+    GE.Input.showTouchControls(false);
+    pilot.won = true;
+    pilot.wins = (pilot.wins || 0) + 1;
+    music('menu');
+    save();
+    GE.UI.showVictory({ pilot, bonus, runCredits: game.runCredits }, {
+      onEndless: () => {
+        GE.Game.continueEndless(game);
+        appMode = 'game';
+        GE.Input.setEnabled(true);
+        GE.Input.showTouchControls(true);
+        music('battle');
+      },
+      onMenu: () => { save(); showMenu(); },
+    });
+  }
+
   // ---------- Ciklus ----------
   let last = performance.now();
   function frame(now) {
     let dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
-    if (appMode === 'game' && game) {
-      const inp = GE.Input.poll();
+    if ((appMode === 'game' || appMode === 'victory') && game) {
+      const inp = appMode === 'game' ? GE.Input.poll() : { left: false, right: false, fire: false, shield: false, dragDX: 0, secondary: null, cycleSecondary: false, hangar: false };
       if (inp.pause) pause();
       else {
         GE.Game.update(game, dt, inp);
+        const vic = game.events.find((e) => e.type === 'victory');
         if (game.events.length) {
           processEvents(game.events);
           GE.Render.handleEvents(game.events);
           if (audioReady) GE.Audio.handleEvents(game.events);
           game.events.length = 0;
         }
-        if (game.mode === 'hangar') openHangar(true);
+        if (vic) victory(vic.bonus);
+        else if (game.mode === 'hangar') openHangar(true);
         else if (game.mode === 'gameover') gameOver();
       }
     }
     if (dirty && (saveTimer += dt) > 3) save();
 
     const showGame = game && appMode !== 'menu';
-    GE.Render.draw(showGame ? game : null, appMode === 'game' ? dt : 0, {
+    GE.Render.draw(showGame ? game : null, (appMode === 'game' || appMode === 'victory') ? dt : 0, {
       mouse: GE.Input.mouse,
       touch: GE.Input.isTouch,
       paused: appMode !== 'game',
