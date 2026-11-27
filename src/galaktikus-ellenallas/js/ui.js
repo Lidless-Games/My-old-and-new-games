@@ -415,7 +415,17 @@
         ]));
       }
       if (!cands.length) list.appendChild(h('div', { class: 'note', text: current ? 'Nincs másik ilyen típusú alkatrészed.' : 'Nincs ilyen típusú alkatrészed. Vásárolj a boltban!' }));
+      // Típusonként csak a legerősebb fokozatot ajánljuk fel (ha erősebb a most beépítettnél).
+      const best = new Map();
       for (const g of groupParts(cands)) {
+        const b = best.get(g.partId);
+        if (!b || g.tier > b.tier) best.set(g.partId, g);
+      }
+      const offers = [...best.values()]
+        .filter((g) => !(current && current.partId === g.partId && current.tier >= g.tier))
+        .sort((x, y) => cfg.parts[x.partId].name.localeCompare(cfg.parts[y.partId].name, 'hu'));
+      if (cands.length && !offers.length) list.appendChild(h('div', { class: 'note', text: 'Ennél erősebb alkatrészed nincs ehhez a helyhez.' }));
+      for (const g of offers) {
         const d = E().describePart(g.items[0]);
         // raktáron lévőt építünk be elsőként; ha nincs, egy máshol beépítettet helyezünk át
         const pick = g.items.find((p) => !E().isInstalled(pilot, p.uid)) || g.items[0];
