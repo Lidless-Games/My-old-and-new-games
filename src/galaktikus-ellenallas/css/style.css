@@ -161,8 +161,8 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 .inv-b { display: flex; flex-direction: column; gap: 0.35em; }
 .inv-b .btn, .pick-row .btn { font-size: 0.78em; padding: 0.5em 0.7em; min-height: 2.6em; }
 .card .btn { font-size: 0.82em; }
-@container (max-width: 520px) {
-  .inv-row { flex-direction: column; align-items: stretch; }
+@container (max-width: 640px) {
+  .inv-row, .pick-row:has(.inv-b) { flex-direction: column; align-items: stretch; }
   .inv-b { flex-direction: row; } .inv-b .btn { flex: 1; }
 }
 .lost ul { margin: 0.3em 0 0; padding-left: 1.2em; line-height: 1.7; }

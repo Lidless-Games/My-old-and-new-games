@@ -392,6 +392,13 @@
       return parts.join(' · ');
     }
 
+    // Fejlesztés gomb ár/MAX felirattal; null, ha már max fokozat.
+    function upBtn(part, label, onclick) {
+      const cost = E().upgradeCost(part);
+      if (cost == null) return null;
+      return btn(label + ' (' + fmt(cost) + ')', 'good', onclick, pilot.credits < cost);
+    }
+
     function picker(hullId, slotIdx, type, lo) {
       const list = h('div', { class: 'picker' });
       list.appendChild(h('div', { class: 'picker-h' }, [h('b', { text: cfg.slotLabels[type] + ' – válassz alkatrészt' }), btn('✕', 'x', () => { state.picker = null; render(); })]));
@@ -401,7 +408,10 @@
         const d = E().describePart(current);
         list.appendChild(h('div', { class: 'pick-row' }, [
           h('div', { class: 'pr-i' }, [h('b', { text: d.name + ' ' + d.tierLabel }), h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: 'itt van beépítve' })]),
-          btn('Kiszerelés', 'warn', () => { state.picker = null; commit(E().uninstall(pilot, hullId, slotIdx)); }),
+          h('div', { class: 'inv-b' }, [
+            upBtn(current, 'Fejlesztés', () => commit(E().upgradePart(pilot, current.uid))),
+            btn('Kiszerelés', 'warn', () => { state.picker = null; commit(E().uninstall(pilot, hullId, slotIdx)); }),
+          ]),
         ]));
       }
       if (!cands.length) list.appendChild(h('div', { class: 'note', text: current ? 'Nincs másik ilyen típusú alkatrészed.' : 'Nincs ilyen típusú alkatrészed. Vásárolj a boltban!' }));
@@ -412,7 +422,16 @@
         const label = d.name + ' ' + d.tierLabel + (g.items.length > 1 ? '  ×' + g.items.length : '');
         list.appendChild(h('div', { class: 'pick-row' }, [
           h('div', { class: 'pr-i' }, [h('b', { text: label }), h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: countText(g) })]),
-          btn(E().isInstalled(pilot, pick.uid) ? 'Áthelyez' : 'Beszerel', 'primary', () => { state.picker = null; commit(E().install(pilot, hullId, slotIdx, pick.uid)); }),
+          h('div', { class: 'inv-b' }, [
+            btn(E().isInstalled(pilot, pick.uid) ? 'Áthelyez' : 'Beszerel', 'primary', () => { state.picker = null; commit(E().install(pilot, hullId, slotIdx, pick.uid)); }),
+            upBtn(pick, 'Fejleszt + beszerel', () => {
+              const up = E().upgradePart(pilot, pick.uid);
+              if (!up.ok) { commit(up); return; }
+              const ins = E().install(pilot, hullId, slotIdx, pick.uid);
+              state.picker = null;
+              commit({ ok: ins.ok, msg: ins.ok ? 'Fejlesztve és beszerelve: ' + E().describePart(pick).name + ' ' + E().describePart(pick).tierLabel + '.' : ins.msg });
+            }),
+          ]),
         ]));
       }
       return list;
