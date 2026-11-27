@@ -434,13 +434,7 @@
           h('div', { class: 'pr-i' }, [h('b', { text: label }), h('div', { class: 'pr-t', text: d.text }), h('div', { class: 'pr-n', text: countText(g) })]),
           h('div', { class: 'inv-b' }, [
             btn(E().isInstalled(pilot, pick.uid) ? 'Áthelyez' : 'Beszerel', 'primary', () => { state.picker = null; commit(E().install(pilot, hullId, slotIdx, pick.uid)); }),
-            upBtn(pick, 'Fejleszt + beszerel', () => {
-              const up = E().upgradePart(pilot, pick.uid);
-              if (!up.ok) { commit(up); return; }
-              const ins = E().install(pilot, hullId, slotIdx, pick.uid);
-              state.picker = null;
-              commit({ ok: ins.ok, msg: ins.ok ? 'Fejlesztve és beszerelve: ' + E().describePart(pick).name + ' ' + E().describePart(pick).tierLabel + '.' : ins.msg });
-            }),
+            upBtn(pick, 'Fejlesztés', () => commit(E().upgradePart(pilot, pick.uid))), // a menü nyitva marad
           ]),
         ]));
       }
