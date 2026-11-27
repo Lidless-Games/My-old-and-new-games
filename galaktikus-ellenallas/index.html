@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Galaktikus Ellenállás">
 <title>Galaktikus Ellenállás</title>
 <style>
 /* Galaktikus Ellenállás – retro-futurisztikus arcade stílus */
@@ -181,16 +185,47 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.bad { border-color: var(--rd); color: var(--rd); }
 
-/* ---------- érintő gombok (a hajó y≈1160/1280 – a gombok a bal/jobb alsó sarokban, a hajó mögött maradnak) ---------- */
-.tbtn { position: absolute; pointer-events: auto; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 900; color: #fff; text-transform: uppercase; touch-action: none; user-select: none; -webkit-user-select: none; background: rgba(54, 230, 255, 0.16); border: 2px solid rgba(54, 230, 255, 0.6); border-radius: 1.2cqw; opacity: 0.6; }
-.tbtn.held { opacity: 1; background: rgba(54, 230, 255, 0.5); }
-.t-shield { left: 2%; bottom: 1.2%; width: 24cqw; height: 13cqw; font-size: 4cqw; }
-.t-cycle { left: 2%; bottom: 15.5%; width: 17cqw; height: 10cqw; font-size: 3.4cqw; border-color: rgba(255, 63, 208, 0.7); background: rgba(255, 63, 208, 0.14); }
-.t-hangar { right: 2%; bottom: 1.2%; width: 24cqw; height: 13cqw; font-size: 3.6cqw; border-color: rgba(255, 216, 79, 0.7); background: rgba(255, 216, 79, 0.14); }
-.t-pause { right: 2%; bottom: 15.5%; width: 12cqw; height: 10cqw; font-size: 5cqw; }
-.t-swap { left: 50%; bottom: 0.6%; transform: translateX(-50%); width: 7cqw; height: 5cqw; font-size: 3cqw; opacity: 0.25; border-radius: 1cqw; }
-#touch-layer.swapped .t-shield { left: auto; right: 2%; } #touch-layer.swapped .t-cycle { left: auto; right: 2%; }
-#touch-layer.swapped .t-hangar { right: auto; left: 2%; } #touch-layer.swapped .t-pause { right: auto; left: 2%; }
+/* ---------- érintős elrendezés: játéktér (720×1280) + alatta vezérlősáv (720×200) ---------- */
+html.touch-ui #app {
+  width: min(100vw, calc(100vh * 720 / 1480)); width: min(100vw, calc(100dvh * 720 / 1480));
+  aspect-ratio: 720 / 1480;
+}
+html.touch-ui #app canvas, html.touch-ui #game { inset: 0 0 auto 0; height: calc(100% * 1280 / 1480); }
+html.touch-ui #touch-layer {
+  display: flex; top: auto; bottom: 0; height: calc(100% * 200 / 1480); pointer-events: auto;
+  background: linear-gradient(#05081a, #02030c); border-top: 2px solid rgba(54, 230, 255, 0.35);
+  gap: 2.4cqw; padding: 2cqw 2.4cqw calc(2cqw + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; align-items: stretch;
+}
+#touch-layer > * { visibility: hidden; }
+#touch-layer.active > * { visibility: visible; }
+#touch-layer.swapped { flex-direction: row-reverse; }
+.tbtn { display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 900; color: #dff;
+  touch-action: none; user-select: none; -webkit-user-select: none; background: rgba(54, 230, 255, 0.12);
+  border: 2px solid rgba(54, 230, 255, 0.6); border-radius: 2cqw; }
+.tbtn.held { background: rgba(54, 230, 255, 0.45); color: #fff; }
+.t-shield { flex: 0 0 24cqw; color: #7fe8ff; }
+.t-shield svg { width: 62%; height: 78%; }
+.t-mid { flex: 0 0 27cqw; display: grid; grid-template-rows: 1fr 1fr; gap: 1.6cqw; }
+.t-pause { gap: 1.6cqw; }
+.t-pause .pz { display: block; width: 2cqw; height: 5.4cqw; background: currentColor; border-radius: 0.4cqw; }
+.t-hangar { font-size: 3.6cqw; letter-spacing: 0.04em; border-color: rgba(255, 216, 79, 0.75); background: rgba(255, 216, 79, 0.12); color: var(--ye); }
+.t-hangar.held { background: rgba(255, 216, 79, 0.45); }
+.t-swap { position: absolute; top: 1.2cqw; right: 1.2cqw; width: 7cqw; height: 6cqw; font-size: 3.4cqw; opacity: 0.5; border-style: dashed; }
+#touch-layer.swapped .t-swap { right: auto; left: 1.2cqw; }
+.t-pad { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6cqw;
+  border: 2px dashed rgba(255, 63, 208, 0.5); border-radius: 2cqw; background: rgba(255, 63, 208, 0.06);
+  color: rgba(255, 160, 230, 0.75); touch-action: none; user-select: none; -webkit-user-select: none; font-family: var(--mono); font-weight: 900; }
+.t-pad.held { background: rgba(255, 63, 208, 0.18); border-style: solid; }
+.pad-arrows { font-size: 6cqw; letter-spacing: 0.1em; }
+.pad-hint { font-size: 2.4cqw; opacity: 0.8; letter-spacing: 0.12em; }
+
+/* ---------- fekvő telefon: forgatási kérés ---------- */
+#rotate { display: none; position: fixed; inset: 0; z-index: 100; background: #02030c; color: #dff; font-family: var(--mono);
+  flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; font-weight: 900; font-size: 22px; padding: 20px; }
+#rotate small { font-weight: 400; font-size: 14px; opacity: 0.7; }
+#rotate .rot-icon { width: 38px; height: 64px; border: 4px solid #36e6ff; border-radius: 8px; box-shadow: 0 0 14px rgba(54,230,255,.6); animation: rot 2s ease-in-out infinite; }
+@keyframes rot { 0%, 30% { transform: rotate(90deg); } 60%, 100% { transform: rotate(0deg); } }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 560px) { #rotate { display: flex; } }
 
 /* ---------- győzelem, ranglista ---------- */
 .ui-h.win { color: var(--ye); text-shadow: 0 0 0.6em rgba(255, 216, 79, 0.7); text-align: center; font-size: 2em; }
@@ -201,6 +236,10 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 .lb td.df { white-space: nowrap; }
 .lb td.d-hard { color: #ff6d8f; } .lb td.d-normal { color: #7fe8ff; } .lb td.d-easy { color: #7dff8a; }
 
+.set-sl { display: flex; align-items: center; gap: 0.6em; }
+.set-range { width: 9em; accent-color: var(--cy); height: 2em; }
+.set-v { min-width: 3em; text-align: right; color: var(--ye); }
+
 </style>
 </head>
 <body>
@@ -209,6 +248,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
   <div id="touch-layer"></div>
   <div id="ui-layer"></div>
 </div>
+<div id="rotate"><div class="rot-icon"></div><div>Fordítsd állóba a telefont!</div><small>A játék álló helyzetben fut.</small></div>
 <script>
 // Galaktikus Ellenállás – minden hangolható szám és adat egy helyen.
 // Tulajdonos: lead. Más modul NEM szerkeszti.
@@ -2781,7 +2821,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     if (pc != null) { txt('KREDIT ' + pc, 16, 22, 22, '#ffe04a', 'left'); txt('FUTÁS +' + (g.runCredits || 0), 16, 46, 15, '#d8c070', 'left'); }
     else txt('KREDIT ' + (g.runCredits || 0), 16, 28, 22, '#ffe04a', 'left');
     txt('SZEKTOR ' + (g.sector || 1) + ' · ' + (g.screen || 1) + '/6', W / 2, 28, 22, '#9fe8ff', 'center');
-    txt(view && view.paused ? 'SZÜNETEL' : 'P: SZÜNET', W - 16, 28, view && view.paused ? 22 : 15, view && view.paused ? '#ff9a4a' : '#8899bb', 'right');
+    if ((view && view.paused) || !(view && view.touch)) txt(view && view.paused ? 'SZÜNETEL' : 'P: SZÜNET', W - 16, 28, view && view.paused ? 22 : 15, view && view.paused ? '#ff9a4a' : '#8899bb', 'right');
     // boss HP
     if (g.boss) {
       let core = null; const es = g.enemies || [];
@@ -3535,7 +3575,8 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     dragDX: 0, secondary: null, cycleSecondary: false, hangar: false, pause: false,
   };
   let enabled = true, canvas = null, toLogical = null, touchLayer = null;
-  let touchControlsWanted = false, swapped = false, drag = null;
+  let touchControlsWanted = false, swapped = false, drag = null, sens = 1;
+  try { swapped = localStorage.getItem('ge-swapped') === '1'; } catch (e) { /* ok */ }
   const keys = {};
 
   const Input = {
@@ -3569,7 +3610,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       st.right = !!(keys.KeyD || keys.ArrowRight);
       const snap = {
         left: enabled && st.left, right: enabled && st.right,
-        fire: enabled && (st.mouseFire || st.touchFire),
+        fire: enabled && (st.mouseFire || st.touchFire || st.padFire),
         shield: enabled && (st.kbShield || st.btnShield),
         dragDX: enabled ? st.dragDX : 0,
         secondary: enabled ? st.secondary : null,
@@ -3580,6 +3621,9 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       st.dragDX = 0; st.secondary = null; st.cycleSecondary = false; st.hangar = false; st.pause = false;
       return snap;
     },
+
+    // Húzási érzékenység (1 = a hajó pontosan az ujjal mozog).
+    setSensitivity(v) { sens = Math.max(0.3, Math.min(3, +v || 1)); },
 
     setEnabled(v) {
       enabled = !!v;
@@ -3593,8 +3637,8 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       st.left = st.right = st.fire = st.shield = false;
       st.mouseFire = st.touchFire = st.kbShield = st.btnShield = false;
       st.dragDX = 0; st.secondary = null; st.cycleSecondary = false; st.hangar = false; st.pause = false;
-      drag = null;
-      if (touchLayer) touchLayer.querySelectorAll('.tbtn.held').forEach((b) => b.classList.remove('held'));
+      drag = null; steer = null; st.padFire = false;
+      if (touchLayer) touchLayer.querySelectorAll('.held').forEach((b) => b.classList.remove('held'));
     },
   };
 
@@ -3608,7 +3652,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       if (!enabled) { if (!down) keys[c] = false; return; }
       if (c === 'Space') st.kbShield = down;
       if (down && !e.repeat) {
-        else if (c === 'KeyH') st.hangar = true;
+        if (c === 'KeyH') st.hangar = true;
         else if (c === 'KeyP' || c === 'Escape') st.pause = true;
       }
       keys[c] = down;
@@ -3662,7 +3706,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     if (e.pointerType === 'mouse') { setMouse(e); mouseButtons(e); return; }
     if (!drag || e.pointerId !== drag.id || !enabled) return;
     const p = toLogical(e.clientX, e.clientY);
-    st.dragDX += p.x - drag.lastX;
+    st.dragDX += (p.x - drag.lastX) * sens;
     drag.lastX = p.x;
     drag.moved = Math.max(drag.moved, Math.hypot(p.x - drag.startX, p.y - drag.startY));
   }
@@ -3684,43 +3728,72 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     drag = null; st.touchFire = false;
   }
 
-  // ---------- érintő gombok ----------
+  // ---------- érintős vezérlősáv (a játéktér ALATT) ----------
+  // Bal: pajzs (tartva) · közép: ⏸ + HANGÁR (+ kis ⇄ oldalcsere) · jobb: irányítómező.
+  // A ⇄ hosszan nyomva tükrözi az elrendezést (balkezeseknek).
+  const SHIELD_SVG = '<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M32 4 L58 14 V34 C58 52 46 63 32 68 C18 63 6 52 6 34 V14 Z" fill="rgba(79,209,255,0.25)" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><path d="M32 15 L48 21 V34 C48 46 41 53 32 57 C23 53 16 46 16 34 V21 Z" fill="none" stroke="currentColor" stroke-width="3" opacity="0.55"/><path d="M35 22 L26 38 H33 L29 50 L40 32 H33 Z" fill="currentColor"/></svg>';
+  let steer = null; // { id, lastX }
   function buildTouchUI() {
     if (!touchLayer) return;
     touchLayer.innerHTML = '';
-    const mk = (cls, label, sub) => {
+    const el = (cls, html, title) => {
       const b = document.createElement('div');
-      b.className = 'tbtn ' + cls;
-      b.textContent = label;
+      b.className = cls; b.innerHTML = html;
+      if (title) { b.setAttribute('aria-label', title); b.title = title; }
       b.setAttribute('role', 'button');
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
       return b;
     };
+    const markTouch = (e) => { if (!Input.isTouch && e.pointerType !== 'mouse') { Input.isTouch = true; refreshTouchUI(); } };
     const bind = (b, down, up) => {
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!Input.isTouch && e.pointerType !== 'mouse') { Input.isTouch = true; refreshTouchUI(); } try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } b.classList.add('held'); if (enabled) down(); });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); markTouch(e); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } b.classList.add('held'); if (enabled) down(); });
       const rel = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('held'); if (up) up(); };
       b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel);
-      b.addEventListener('contextmenu', (e) => e.preventDefault());
     };
-    const shield = mk('t-shield', 'PAJZS');
-    const hangar = mk('t-hangar', 'HANGÁR');
-    const pause = mk('t-pause', '⏸');
-    const swap = mk('t-swap', '⇄');
+    const shield = el('tbtn t-shield', SHIELD_SVG, 'Pajzs (tartsd nyomva)');
+    const mid = el('t-mid', '');
+    mid.removeAttribute('role');
+    const pause = el('tbtn t-pause', '<i class="pz"></i><i class="pz"></i>', 'Szünet');
+    const hangar = el('tbtn t-hangar', 'HANGÁR', 'Visszavonulás a hangárba');
+    const swap = el('tbtn t-swap', '⇄', 'Tartsd nyomva: oldalcsere');
+    mid.append(pause, hangar);
+    const pad = el('t-pad', '<span class="pad-arrows">◄ &nbsp; ►</span><span class="pad-hint">IRÁNYÍTÁS</span>', 'Irányítómező: húzd az ujjad');
+    pad.removeAttribute('role');
     bind(shield, () => { st.btnShield = true; }, () => { st.btnShield = false; });
     bind(hangar, () => { st.hangar = true; });
     bind(pause, () => { st.pause = true; });
-    // a váltó szándékosan kicsi és csak hosszabb nyomásra működik
     let swapT = null;
-    swap.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); swap.classList.add('held'); swapT = setTimeout(() => { swapped = !swapped; refreshTouchUI(); }, 450); });
+    swap.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); swap.classList.add('held'); swapT = setTimeout(() => { swapped = !swapped; try { localStorage.setItem('ge-swapped', swapped ? '1' : '0'); } catch (x) { /* ok */ } refreshTouchUI(); }, 450); });
     const swapRel = (e) => { e.stopPropagation(); swap.classList.remove('held'); clearTimeout(swapT); };
     swap.addEventListener('pointerup', swapRel); swap.addEventListener('pointercancel', swapRel);
-    swap.title = 'Tartsd nyomva: gombok oldalának cseréje';
-    for (const b of [shield, hangar, pause, swap]) touchLayer.appendChild(b);
+    // irányítómező: relatív húzás, közben automata tűz
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); markTouch(e);
+      if (!enabled || steer) return;
+      try { pad.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
+      steer = { id: e.pointerId, lastX: e.clientX };
+      pad.classList.add('held'); st.padFire = true;
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (!steer || e.pointerId !== steer.id || !enabled) return;
+      const r = canvas.getBoundingClientRect();
+      const k = r.width > 0 ? (GE.config.W / r.width) : 1;
+      st.dragDX += (e.clientX - steer.lastX) * k * sens;
+      steer.lastX = e.clientX;
+    });
+    const padUp = (e) => { if (steer && e.pointerId === steer.id) { steer = null; pad.classList.remove('held'); st.padFire = false; } };
+    pad.addEventListener('pointerup', padUp); pad.addEventListener('pointercancel', padUp);
+    pad.appendChild(swap); // kis oldalcsere-gomb a mező sarkában
+    touchLayer.append(shield, mid, pad);
   }
 
   function refreshTouchUI() {
     if (!touchLayer) return;
+    document.documentElement.classList.toggle('touch-ui', !!Input.isTouch);
     touchLayer.classList.toggle('active', touchControlsWanted && Input.isTouch);
     touchLayer.classList.toggle('swapped', swapped);
+    // az elrendezés változott (sáv megjelent) → a vászon mérete is
+    try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ok */ }
   }
 
   GE.Input = Input;
@@ -3892,6 +3965,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
         btn('RANGLISTA', '', () => showLeaderboard(db, back)),
         btn('BEÁLLÍTÁSOK', '', () => showSettings(db, cb, back)),
         btn('SÚGÓ', '', () => showHelp(back)),
+        fsButton(back),
       ]),
       h('div', { class: 'footer', text: '© Lidless · CC BY-NC' }),
     ]);
@@ -3927,7 +4001,12 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       h('span', { class: 'set-l', text: label }),
       h('div', { class: 'seg' }, opts.map((o) => btn(o.t, 'seg-b' + (o.on ? ' sel' : ''), o.fn))),
     ]);
-    const fsOn = !!document.fullscreenElement;
+    const fsOn = fsActive();
+    if (s.dragSens == null) s.dragSens = 1;
+    const sensVal = h('b', { class: 'set-v', text: Number(s.dragSens).toFixed(1) + '×' });
+    const sensRange = h('input', { type: 'range', min: '0.5', max: '2', step: '0.1', value: String(s.dragSens), class: 'set-range',
+      oninput: (e) => { sensVal.textContent = Number(e.target.value).toFixed(1) + '×'; },
+      onchange: (e) => { s.dragSens = Number(e.target.value); GE.Storage.save(db); if (cb && cb.onSettings) cb.onSettings(s); } });
     mount(screenBox('', [
       heading('BEÁLLÍTÁSOK'),
       toggle('Grafika', [
@@ -3935,17 +4014,37 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
         { t: 'Neon', on: s.style === 'neon', fn: () => { s.style = 'neon'; apply(); } }]),
       toggle('Zene', [{ t: 'Be', on: s.music, fn: () => { s.music = true; apply(); } }, { t: 'Ki', on: !s.music, fn: () => { s.music = false; apply(); } }]),
       toggle('Hangok', [{ t: 'Be', on: s.sfx, fn: () => { s.sfx = true; apply(); } }, { t: 'Ki', on: !s.sfx, fn: () => { s.sfx = false; apply(); } }]),
-      toggle('Teljes képernyő', [
+      fsSupported() ? toggle('Teljes képernyő', [
         { t: 'Be', on: fsOn, fn: () => fullscreen(true).then(() => showSettings(db, cb, back)) },
-        { t: 'Ki', on: !fsOn, fn: () => fullscreen(false).then(() => showSettings(db, cb, back)) }]),
+        { t: 'Ki', on: !fsOn, fn: () => fullscreen(false).then(() => showSettings(db, cb, back)) }])
+        : h('div', { class: 'set-row' }, [h('span', { class: 'set-l', text: 'Teljes képernyő' }), btn('Útmutató', 'seg-b', () => showFsGuide(() => showSettings(db, cb, back)))]),
+      h('div', { class: 'set-row' }, [h('span', { class: 'set-l', text: 'Húzási érzékenység (érintés)' }), h('div', { class: 'set-sl' }, [sensRange, sensVal])]),
+      h('div', { class: 'note', text: '1.0× = a hajó pontosan annyit mozdul, amennyit az ujjad; nagyobb értéknél kisebb mozdulat is elég.' }),
       btn('VISSZA', 'primary', back),
+    ]));
+  }
+  const fsSupported = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const fsActive = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // Teljes képernyő gomb: ahol a böngésző nem támogatja (iPhone Safari), útmutatót mutat.
+  function fsButton(back) {
+    if (!fsSupported()) return btn('TELJES KÉPERNYŐ', '', () => showFsGuide(back));
+    return btn(fsActive() ? 'TELJES KÉPERNYŐ KI' : 'TELJES KÉPERNYŐ', '', () => fullscreen(!fsActive()).then(back));
+  }
+  function showFsGuide(back) {
+    mount(screenBox('small', [
+      heading('TELJES KÉPERNYŐ'),
+      h('p', { text: 'iPhone-on a Safari nem enged teljes képernyőt egy weboldalnak.' }),
+      h('p', { text: 'Tipp: koppints a Megosztás gombra (négyzet felfelé mutató nyíllal), majd válaszd a „Főképernyőhöz adás” lehetőséget. Az így létrehozott ikonról indítva a játék címsor nélkül, teljes képernyőn fut.' }),
+      h('p', { class: 'note', text: 'Ha a linket az Instagram vagy a Facebook beépített böngészője nyitotta meg, előbb nyisd meg Safariban (… menü → Megnyitás böngészőben).' }),
+      btn('RENDBEN', 'primary', back),
     ]));
   }
   function fullscreen(on) {
     try {
       const d = document;
-      if (on && !d.fullscreenElement) return Promise.resolve(d.documentElement.requestFullscreen()).catch(() => {});
-      if (!on && d.fullscreenElement) return Promise.resolve(d.exitFullscreen()).catch(() => {});
+      const el = d.documentElement;
+      if (on && !fsActive()) return Promise.resolve((el.requestFullscreen || el.webkitRequestFullscreen).call(el)).catch(() => {});
+      if (!on && fsActive()) return Promise.resolve((d.exitFullscreen || d.webkitExitFullscreen).call(d)).catch(() => {});
     } catch (e) { /* nem támogatott */ }
     return Promise.resolve();
   }
@@ -3981,7 +4080,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       sec('IRÁNYÍTÁS – ÉRINTŐKÉPERNYŐ', [h('ul', null, [
         li('Húzd az ujjad bárhol – a hajó követi. Amíg érintesz, automatikusan lősz.'),
         li('Rövid koppintás – minden másodlagos fegyver egyszerre a koppintás helyére (húzás közben második ujjal is).'),
-        li('PAJZS (tartva), HANGÁR és ⏸ gombok a képernyő alján. A ⇄ gomb hosszan nyomva az oldalukat cseréli.'),
+        li('A játéktér alatti sávban: balra a pajzs (tartva), középen ⏸ és HANGÁR, jobbra az irányítómező – húzd rajta az ujjad, közben a hajó folyamatosan lő. A ⇄ gomb hosszan nyomva tükrözi a sávot (balkezeseknek). A húzás érzékenysége a beállításokban állítható.'),
       ])]),
       sec('ELLENSÉGEK', enemies),
       sec('IDEIGLENES ERŐSÍTÉSEK', [h('div', { class: 'note', text: 'Leeső kapszulák – szedd fel őket!' })].concat(temps)),
@@ -4230,6 +4329,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       h('div', { class: 'menu-btns' }, [
         btn('FOLYTATÁS', 'primary big', () => { hideAll(); if (cb.onResume) cb.onResume(); }),
         btn('HANGÁR', '', () => { hideAll(); if (cb.onHangar) cb.onHangar(); }),
+        fsButton(() => showPause(cb)),
         btn('KILÉPÉS A MENÜBE', 'warn', () => { hideAll(); if (cb.onQuit) cb.onQuit(); }),
       ]),
     ]));
@@ -4326,6 +4426,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
   function applySettings(settings) {
     db.settings = Object.assign(db.settings || {}, settings);
     GE.Render.setStyle(db.settings.style || 'pixel');
+    GE.Input.setSensitivity(db.settings.dragSens || 1);
     if (audioReady) {
       GE.Audio.setMusic(db.settings.music !== false);
       GE.Audio.setSfx(db.settings.sfx !== false);
@@ -4508,6 +4609,13 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
   GE.Render.init(canvas);
   GE.Render.setStyle((db.settings && db.settings.style) || 'pixel');
   GE.Input.init(canvas, toLogical);
+  GE.Input.setSensitivity((db.settings && db.settings.dragSens) || 1);
+  // Fekvő telefonon a "fordítsd el" képernyő látszik – a játék közben szünetel.
+  try {
+    const mq = matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 560px)');
+    const onRot = () => { if (mq.matches) pause(); };
+    if (mq.addEventListener) mq.addEventListener('change', onRot); else if (mq.addListener) mq.addListener(onRot);
+  } catch (e) { /* nincs matchMedia */ }
   showMenu();
   requestAnimationFrame(frame);
 

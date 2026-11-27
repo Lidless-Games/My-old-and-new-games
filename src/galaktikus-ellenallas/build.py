@@ -2,6 +2,12 @@
 """Egyetlen önálló HTML-fájlt épít: dist/index.html (CSS és JS beágyazva)."""
 import re, pathlib
 root = pathlib.Path(__file__).resolve().parent
+import subprocess, sys
+# Szintaxis-ellenőrzés: hibás JS-sel nem épül meg a játék.
+for f in sorted((root / 'js').glob('*.js')):
+    r = subprocess.run(['node', '--check', str(f)], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f'SZINTAXISHIBA: {f.name}\n{r.stderr}')
 html = (root / 'index.html').read_text(encoding='utf-8')
 
 def css(m):

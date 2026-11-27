@@ -9,7 +9,8 @@
     dragDX: 0, secondary: null, cycleSecondary: false, hangar: false, pause: false,
   };
   let enabled = true, canvas = null, toLogical = null, touchLayer = null;
-  let touchControlsWanted = false, swapped = false, drag = null;
+  let touchControlsWanted = false, swapped = false, drag = null, sens = 1;
+  try { swapped = localStorage.getItem('ge-swapped') === '1'; } catch (e) { /* ok */ }
   const keys = {};
 
   const Input = {
@@ -43,7 +44,7 @@
       st.right = !!(keys.KeyD || keys.ArrowRight);
       const snap = {
         left: enabled && st.left, right: enabled && st.right,
-        fire: enabled && (st.mouseFire || st.touchFire),
+        fire: enabled && (st.mouseFire || st.touchFire || st.padFire),
         shield: enabled && (st.kbShield || st.btnShield),
         dragDX: enabled ? st.dragDX : 0,
         secondary: enabled ? st.secondary : null,
@@ -54,6 +55,9 @@
       st.dragDX = 0; st.secondary = null; st.cycleSecondary = false; st.hangar = false; st.pause = false;
       return snap;
     },
+
+    // Húzási érzékenység (1 = a hajó pontosan az ujjal mozog).
+    setSensitivity(v) { sens = Math.max(0.3, Math.min(3, +v || 1)); },
 
     setEnabled(v) {
       enabled = !!v;
@@ -67,8 +71,8 @@
       st.left = st.right = st.fire = st.shield = false;
       st.mouseFire = st.touchFire = st.kbShield = st.btnShield = false;
       st.dragDX = 0; st.secondary = null; st.cycleSecondary = false; st.hangar = false; st.pause = false;
-      drag = null;
-      if (touchLayer) touchLayer.querySelectorAll('.tbtn.held').forEach((b) => b.classList.remove('held'));
+      drag = null; steer = null; st.padFire = false;
+      if (touchLayer) touchLayer.querySelectorAll('.held').forEach((b) => b.classList.remove('held'));
     },
   };
 
@@ -82,7 +86,7 @@
       if (!enabled) { if (!down) keys[c] = false; return; }
       if (c === 'Space') st.kbShield = down;
       if (down && !e.repeat) {
-        else if (c === 'KeyH') st.hangar = true;
+        if (c === 'KeyH') st.hangar = true;
         else if (c === 'KeyP' || c === 'Escape') st.pause = true;
       }
       keys[c] = down;
@@ -136,7 +140,7 @@
     if (e.pointerType === 'mouse') { setMouse(e); mouseButtons(e); return; }
     if (!drag || e.pointerId !== drag.id || !enabled) return;
     const p = toLogical(e.clientX, e.clientY);
-    st.dragDX += p.x - drag.lastX;
+    st.dragDX += (p.x - drag.lastX) * sens;
     drag.lastX = p.x;
     drag.moved = Math.max(drag.moved, Math.hypot(p.x - drag.startX, p.y - drag.startY));
   }
@@ -158,43 +162,72 @@
     drag = null; st.touchFire = false;
   }
 
-  // ---------- érintő gombok ----------
+  // ---------- érintős vezérlősáv (a játéktér ALATT) ----------
+  // Bal: pajzs (tartva) · közép: ⏸ + HANGÁR (+ kis ⇄ oldalcsere) · jobb: irányítómező.
+  // A ⇄ hosszan nyomva tükrözi az elrendezést (balkezeseknek).
+  const SHIELD_SVG = '<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M32 4 L58 14 V34 C58 52 46 63 32 68 C18 63 6 52 6 34 V14 Z" fill="rgba(79,209,255,0.25)" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><path d="M32 15 L48 21 V34 C48 46 41 53 32 57 C23 53 16 46 16 34 V21 Z" fill="none" stroke="currentColor" stroke-width="3" opacity="0.55"/><path d="M35 22 L26 38 H33 L29 50 L40 32 H33 Z" fill="currentColor"/></svg>';
+  let steer = null; // { id, lastX }
   function buildTouchUI() {
     if (!touchLayer) return;
     touchLayer.innerHTML = '';
-    const mk = (cls, label, sub) => {
+    const el = (cls, html, title) => {
       const b = document.createElement('div');
-      b.className = 'tbtn ' + cls;
-      b.textContent = label;
+      b.className = cls; b.innerHTML = html;
+      if (title) { b.setAttribute('aria-label', title); b.title = title; }
       b.setAttribute('role', 'button');
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
       return b;
     };
+    const markTouch = (e) => { if (!Input.isTouch && e.pointerType !== 'mouse') { Input.isTouch = true; refreshTouchUI(); } };
     const bind = (b, down, up) => {
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!Input.isTouch && e.pointerType !== 'mouse') { Input.isTouch = true; refreshTouchUI(); } try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } b.classList.add('held'); if (enabled) down(); });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); markTouch(e); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } b.classList.add('held'); if (enabled) down(); });
       const rel = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('held'); if (up) up(); };
       b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel);
-      b.addEventListener('contextmenu', (e) => e.preventDefault());
     };
-    const shield = mk('t-shield', 'PAJZS');
-    const hangar = mk('t-hangar', 'HANGÁR');
-    const pause = mk('t-pause', '⏸');
-    const swap = mk('t-swap', '⇄');
+    const shield = el('tbtn t-shield', SHIELD_SVG, 'Pajzs (tartsd nyomva)');
+    const mid = el('t-mid', '');
+    mid.removeAttribute('role');
+    const pause = el('tbtn t-pause', '<i class="pz"></i><i class="pz"></i>', 'Szünet');
+    const hangar = el('tbtn t-hangar', 'HANGÁR', 'Visszavonulás a hangárba');
+    const swap = el('tbtn t-swap', '⇄', 'Tartsd nyomva: oldalcsere');
+    mid.append(pause, hangar);
+    const pad = el('t-pad', '<span class="pad-arrows">◄ &nbsp; ►</span><span class="pad-hint">IRÁNYÍTÁS</span>', 'Irányítómező: húzd az ujjad');
+    pad.removeAttribute('role');
     bind(shield, () => { st.btnShield = true; }, () => { st.btnShield = false; });
     bind(hangar, () => { st.hangar = true; });
     bind(pause, () => { st.pause = true; });
-    // a váltó szándékosan kicsi és csak hosszabb nyomásra működik
     let swapT = null;
-    swap.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); swap.classList.add('held'); swapT = setTimeout(() => { swapped = !swapped; refreshTouchUI(); }, 450); });
+    swap.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); swap.classList.add('held'); swapT = setTimeout(() => { swapped = !swapped; try { localStorage.setItem('ge-swapped', swapped ? '1' : '0'); } catch (x) { /* ok */ } refreshTouchUI(); }, 450); });
     const swapRel = (e) => { e.stopPropagation(); swap.classList.remove('held'); clearTimeout(swapT); };
     swap.addEventListener('pointerup', swapRel); swap.addEventListener('pointercancel', swapRel);
-    swap.title = 'Tartsd nyomva: gombok oldalának cseréje';
-    for (const b of [shield, hangar, pause, swap]) touchLayer.appendChild(b);
+    // irányítómező: relatív húzás, közben automata tűz
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); markTouch(e);
+      if (!enabled || steer) return;
+      try { pad.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
+      steer = { id: e.pointerId, lastX: e.clientX };
+      pad.classList.add('held'); st.padFire = true;
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (!steer || e.pointerId !== steer.id || !enabled) return;
+      const r = canvas.getBoundingClientRect();
+      const k = r.width > 0 ? (GE.config.W / r.width) : 1;
+      st.dragDX += (e.clientX - steer.lastX) * k * sens;
+      steer.lastX = e.clientX;
+    });
+    const padUp = (e) => { if (steer && e.pointerId === steer.id) { steer = null; pad.classList.remove('held'); st.padFire = false; } };
+    pad.addEventListener('pointerup', padUp); pad.addEventListener('pointercancel', padUp);
+    pad.appendChild(swap); // kis oldalcsere-gomb a mező sarkában
+    touchLayer.append(shield, mid, pad);
   }
 
   function refreshTouchUI() {
     if (!touchLayer) return;
+    document.documentElement.classList.toggle('touch-ui', !!Input.isTouch);
     touchLayer.classList.toggle('active', touchControlsWanted && Input.isTouch);
     touchLayer.classList.toggle('swapped', swapped);
+    // az elrendezés változott (sáv megjelent) → a vászon mérete is
+    try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ok */ }
   }
 
   GE.Input = Input;

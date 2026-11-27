@@ -41,6 +41,7 @@
   function applySettings(settings) {
     db.settings = Object.assign(db.settings || {}, settings);
     GE.Render.setStyle(db.settings.style || 'pixel');
+    GE.Input.setSensitivity(db.settings.dragSens || 1);
     if (audioReady) {
       GE.Audio.setMusic(db.settings.music !== false);
       GE.Audio.setSfx(db.settings.sfx !== false);
@@ -223,6 +224,13 @@
   GE.Render.init(canvas);
   GE.Render.setStyle((db.settings && db.settings.style) || 'pixel');
   GE.Input.init(canvas, toLogical);
+  GE.Input.setSensitivity((db.settings && db.settings.dragSens) || 1);
+  // Fekvő telefonon a "fordítsd el" képernyő látszik – a játék közben szünetel.
+  try {
+    const mq = matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 560px)');
+    const onRot = () => { if (mq.matches) pause(); };
+    if (mq.addEventListener) mq.addEventListener('change', onRot); else if (mq.addListener) mq.addListener(onRot);
+  } catch (e) { /* nincs matchMedia */ }
   showMenu();
   requestAnimationFrame(frame);
 

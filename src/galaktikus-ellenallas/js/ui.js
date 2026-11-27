@@ -162,6 +162,7 @@
         btn('RANGLISTA', '', () => showLeaderboard(db, back)),
         btn('BEÁLLÍTÁSOK', '', () => showSettings(db, cb, back)),
         btn('SÚGÓ', '', () => showHelp(back)),
+        fsButton(back),
       ]),
       h('div', { class: 'footer', text: '© Lidless · CC BY-NC' }),
     ]);
@@ -197,7 +198,12 @@
       h('span', { class: 'set-l', text: label }),
       h('div', { class: 'seg' }, opts.map((o) => btn(o.t, 'seg-b' + (o.on ? ' sel' : ''), o.fn))),
     ]);
-    const fsOn = !!document.fullscreenElement;
+    const fsOn = fsActive();
+    if (s.dragSens == null) s.dragSens = 1;
+    const sensVal = h('b', { class: 'set-v', text: Number(s.dragSens).toFixed(1) + '×' });
+    const sensRange = h('input', { type: 'range', min: '0.5', max: '2', step: '0.1', value: String(s.dragSens), class: 'set-range',
+      oninput: (e) => { sensVal.textContent = Number(e.target.value).toFixed(1) + '×'; },
+      onchange: (e) => { s.dragSens = Number(e.target.value); GE.Storage.save(db); if (cb && cb.onSettings) cb.onSettings(s); } });
     mount(screenBox('', [
       heading('BEÁLLÍTÁSOK'),
       toggle('Grafika', [
@@ -205,17 +211,37 @@
         { t: 'Neon', on: s.style === 'neon', fn: () => { s.style = 'neon'; apply(); } }]),
       toggle('Zene', [{ t: 'Be', on: s.music, fn: () => { s.music = true; apply(); } }, { t: 'Ki', on: !s.music, fn: () => { s.music = false; apply(); } }]),
       toggle('Hangok', [{ t: 'Be', on: s.sfx, fn: () => { s.sfx = true; apply(); } }, { t: 'Ki', on: !s.sfx, fn: () => { s.sfx = false; apply(); } }]),
-      toggle('Teljes képernyő', [
+      fsSupported() ? toggle('Teljes képernyő', [
         { t: 'Be', on: fsOn, fn: () => fullscreen(true).then(() => showSettings(db, cb, back)) },
-        { t: 'Ki', on: !fsOn, fn: () => fullscreen(false).then(() => showSettings(db, cb, back)) }]),
+        { t: 'Ki', on: !fsOn, fn: () => fullscreen(false).then(() => showSettings(db, cb, back)) }])
+        : h('div', { class: 'set-row' }, [h('span', { class: 'set-l', text: 'Teljes képernyő' }), btn('Útmutató', 'seg-b', () => showFsGuide(() => showSettings(db, cb, back)))]),
+      h('div', { class: 'set-row' }, [h('span', { class: 'set-l', text: 'Húzási érzékenység (érintés)' }), h('div', { class: 'set-sl' }, [sensRange, sensVal])]),
+      h('div', { class: 'note', text: '1.0× = a hajó pontosan annyit mozdul, amennyit az ujjad; nagyobb értéknél kisebb mozdulat is elég.' }),
       btn('VISSZA', 'primary', back),
+    ]));
+  }
+  const fsSupported = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const fsActive = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // Teljes képernyő gomb: ahol a böngésző nem támogatja (iPhone Safari), útmutatót mutat.
+  function fsButton(back) {
+    if (!fsSupported()) return btn('TELJES KÉPERNYŐ', '', () => showFsGuide(back));
+    return btn(fsActive() ? 'TELJES KÉPERNYŐ KI' : 'TELJES KÉPERNYŐ', '', () => fullscreen(!fsActive()).then(back));
+  }
+  function showFsGuide(back) {
+    mount(screenBox('small', [
+      heading('TELJES KÉPERNYŐ'),
+      h('p', { text: 'iPhone-on a Safari nem enged teljes képernyőt egy weboldalnak.' }),
+      h('p', { text: 'Tipp: koppints a Megosztás gombra (négyzet felfelé mutató nyíllal), majd válaszd a „Főképernyőhöz adás” lehetőséget. Az így létrehozott ikonról indítva a játék címsor nélkül, teljes képernyőn fut.' }),
+      h('p', { class: 'note', text: 'Ha a linket az Instagram vagy a Facebook beépített böngészője nyitotta meg, előbb nyisd meg Safariban (… menü → Megnyitás böngészőben).' }),
+      btn('RENDBEN', 'primary', back),
     ]));
   }
   function fullscreen(on) {
     try {
       const d = document;
-      if (on && !d.fullscreenElement) return Promise.resolve(d.documentElement.requestFullscreen()).catch(() => {});
-      if (!on && d.fullscreenElement) return Promise.resolve(d.exitFullscreen()).catch(() => {});
+      const el = d.documentElement;
+      if (on && !fsActive()) return Promise.resolve((el.requestFullscreen || el.webkitRequestFullscreen).call(el)).catch(() => {});
+      if (!on && fsActive()) return Promise.resolve((d.exitFullscreen || d.webkitExitFullscreen).call(d)).catch(() => {});
     } catch (e) { /* nem támogatott */ }
     return Promise.resolve();
   }
@@ -251,7 +277,7 @@
       sec('IRÁNYÍTÁS – ÉRINTŐKÉPERNYŐ', [h('ul', null, [
         li('Húzd az ujjad bárhol – a hajó követi. Amíg érintesz, automatikusan lősz.'),
         li('Rövid koppintás – minden másodlagos fegyver egyszerre a koppintás helyére (húzás közben második ujjal is).'),
-        li('PAJZS (tartva), HANGÁR és ⏸ gombok a képernyő alján. A ⇄ gomb hosszan nyomva az oldalukat cseréli.'),
+        li('A játéktér alatti sávban: balra a pajzs (tartva), középen ⏸ és HANGÁR, jobbra az irányítómező – húzd rajta az ujjad, közben a hajó folyamatosan lő. A ⇄ gomb hosszan nyomva tükrözi a sávot (balkezeseknek). A húzás érzékenysége a beállításokban állítható.'),
       ])]),
       sec('ELLENSÉGEK', enemies),
       sec('IDEIGLENES ERŐSÍTÉSEK', [h('div', { class: 'note', text: 'Leeső kapszulák – szedd fel őket!' })].concat(temps)),
@@ -500,6 +526,7 @@
       h('div', { class: 'menu-btns' }, [
         btn('FOLYTATÁS', 'primary big', () => { hideAll(); if (cb.onResume) cb.onResume(); }),
         btn('HANGÁR', '', () => { hideAll(); if (cb.onHangar) cb.onHangar(); }),
+        fsButton(() => showPause(cb)),
         btn('KILÉPÉS A MENÜBE', 'warn', () => { hideAll(); if (cb.onQuit) cb.onQuit(); }),
       ]),
     ]));

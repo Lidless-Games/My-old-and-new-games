@@ -173,16 +173,47 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.bad { border-color: var(--rd); color: var(--rd); }
 
-/* ---------- érintő gombok (a hajó y≈1160/1280 – a gombok a bal/jobb alsó sarokban, a hajó mögött maradnak) ---------- */
-.tbtn { position: absolute; pointer-events: auto; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 900; color: #fff; text-transform: uppercase; touch-action: none; user-select: none; -webkit-user-select: none; background: rgba(54, 230, 255, 0.16); border: 2px solid rgba(54, 230, 255, 0.6); border-radius: 1.2cqw; opacity: 0.6; }
-.tbtn.held { opacity: 1; background: rgba(54, 230, 255, 0.5); }
-.t-shield { left: 2%; bottom: 1.2%; width: 24cqw; height: 13cqw; font-size: 4cqw; }
-.t-cycle { left: 2%; bottom: 15.5%; width: 17cqw; height: 10cqw; font-size: 3.4cqw; border-color: rgba(255, 63, 208, 0.7); background: rgba(255, 63, 208, 0.14); }
-.t-hangar { right: 2%; bottom: 1.2%; width: 24cqw; height: 13cqw; font-size: 3.6cqw; border-color: rgba(255, 216, 79, 0.7); background: rgba(255, 216, 79, 0.14); }
-.t-pause { right: 2%; bottom: 15.5%; width: 12cqw; height: 10cqw; font-size: 5cqw; }
-.t-swap { left: 50%; bottom: 0.6%; transform: translateX(-50%); width: 7cqw; height: 5cqw; font-size: 3cqw; opacity: 0.25; border-radius: 1cqw; }
-#touch-layer.swapped .t-shield { left: auto; right: 2%; } #touch-layer.swapped .t-cycle { left: auto; right: 2%; }
-#touch-layer.swapped .t-hangar { right: auto; left: 2%; } #touch-layer.swapped .t-pause { right: auto; left: 2%; }
+/* ---------- érintős elrendezés: játéktér (720×1280) + alatta vezérlősáv (720×200) ---------- */
+html.touch-ui #app {
+  width: min(100vw, calc(100vh * 720 / 1480)); width: min(100vw, calc(100dvh * 720 / 1480));
+  aspect-ratio: 720 / 1480;
+}
+html.touch-ui #app canvas, html.touch-ui #game { inset: 0 0 auto 0; height: calc(100% * 1280 / 1480); }
+html.touch-ui #touch-layer {
+  display: flex; top: auto; bottom: 0; height: calc(100% * 200 / 1480); pointer-events: auto;
+  background: linear-gradient(#05081a, #02030c); border-top: 2px solid rgba(54, 230, 255, 0.35);
+  gap: 2.4cqw; padding: 2cqw 2.4cqw calc(2cqw + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; align-items: stretch;
+}
+#touch-layer > * { visibility: hidden; }
+#touch-layer.active > * { visibility: visible; }
+#touch-layer.swapped { flex-direction: row-reverse; }
+.tbtn { display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 900; color: #dff;
+  touch-action: none; user-select: none; -webkit-user-select: none; background: rgba(54, 230, 255, 0.12);
+  border: 2px solid rgba(54, 230, 255, 0.6); border-radius: 2cqw; }
+.tbtn.held { background: rgba(54, 230, 255, 0.45); color: #fff; }
+.t-shield { flex: 0 0 24cqw; color: #7fe8ff; }
+.t-shield svg { width: 62%; height: 78%; }
+.t-mid { flex: 0 0 27cqw; display: grid; grid-template-rows: 1fr 1fr; gap: 1.6cqw; }
+.t-pause { gap: 1.6cqw; }
+.t-pause .pz { display: block; width: 2cqw; height: 5.4cqw; background: currentColor; border-radius: 0.4cqw; }
+.t-hangar { font-size: 3.6cqw; letter-spacing: 0.04em; border-color: rgba(255, 216, 79, 0.75); background: rgba(255, 216, 79, 0.12); color: var(--ye); }
+.t-hangar.held { background: rgba(255, 216, 79, 0.45); }
+.t-swap { position: absolute; top: 1.2cqw; right: 1.2cqw; width: 7cqw; height: 6cqw; font-size: 3.4cqw; opacity: 0.5; border-style: dashed; }
+#touch-layer.swapped .t-swap { right: auto; left: 1.2cqw; }
+.t-pad { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6cqw;
+  border: 2px dashed rgba(255, 63, 208, 0.5); border-radius: 2cqw; background: rgba(255, 63, 208, 0.06);
+  color: rgba(255, 160, 230, 0.75); touch-action: none; user-select: none; -webkit-user-select: none; font-family: var(--mono); font-weight: 900; }
+.t-pad.held { background: rgba(255, 63, 208, 0.18); border-style: solid; }
+.pad-arrows { font-size: 6cqw; letter-spacing: 0.1em; }
+.pad-hint { font-size: 2.4cqw; opacity: 0.8; letter-spacing: 0.12em; }
+
+/* ---------- fekvő telefon: forgatási kérés ---------- */
+#rotate { display: none; position: fixed; inset: 0; z-index: 100; background: #02030c; color: #dff; font-family: var(--mono);
+  flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; font-weight: 900; font-size: 22px; padding: 20px; }
+#rotate small { font-weight: 400; font-size: 14px; opacity: 0.7; }
+#rotate .rot-icon { width: 38px; height: 64px; border: 4px solid #36e6ff; border-radius: 8px; box-shadow: 0 0 14px rgba(54,230,255,.6); animation: rot 2s ease-in-out infinite; }
+@keyframes rot { 0%, 30% { transform: rotate(90deg); } 60%, 100% { transform: rotate(0deg); } }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 560px) { #rotate { display: flex; } }
 
 /* ---------- győzelem, ranglista ---------- */
 .ui-h.win { color: var(--ye); text-shadow: 0 0 0.6em rgba(255, 216, 79, 0.7); text-align: center; font-size: 2em; }
@@ -192,3 +223,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 .lb td.num { text-align: right; white-space: nowrap; }
 .lb td.df { white-space: nowrap; }
 .lb td.d-hard { color: #ff6d8f; } .lb td.d-normal { color: #7fe8ff; } .lb td.d-easy { color: #7dff8a; }
+
+.set-sl { display: flex; align-items: center; gap: 0.6em; }
+.set-range { width: 9em; accent-color: var(--cy); height: 2em; }
+.set-v { min-width: 3em; text-align: right; color: var(--ye); }

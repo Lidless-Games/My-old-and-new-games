@@ -527,7 +527,7 @@
     if (pc != null) { txt('KREDIT ' + pc, 16, 22, 22, '#ffe04a', 'left'); txt('FUTÁS +' + (g.runCredits || 0), 16, 46, 15, '#d8c070', 'left'); }
     else txt('KREDIT ' + (g.runCredits || 0), 16, 28, 22, '#ffe04a', 'left');
     txt('SZEKTOR ' + (g.sector || 1) + ' · ' + (g.screen || 1) + '/6', W / 2, 28, 22, '#9fe8ff', 'center');
-    txt(view && view.paused ? 'SZÜNETEL' : 'P: SZÜNET', W - 16, 28, view && view.paused ? 22 : 15, view && view.paused ? '#ff9a4a' : '#8899bb', 'right');
+    if ((view && view.paused) || !(view && view.touch)) txt(view && view.paused ? 'SZÜNETEL' : 'P: SZÜNET', W - 16, 28, view && view.paused ? 22 : 15, view && view.paused ? '#ff9a4a' : '#8899bb', 'right');
     // boss HP
     if (g.boss) {
       let core = null; const es = g.enemies || [];
