@@ -385,27 +385,23 @@ test('másodlagos: célzott rakéta repül a célpontra és robban', () => {
   assert.strictEqual(g.kills, 2); assert.strictEqual(g.enemies.length, 1);
   assert.strictEqual(g.bullets.length, 0);
 });
-test('másodlagos: cooldown -> secondaryNotReady, majd újra elsül; váltás', () => {
+test('másodlagos: minden kész fegyver együtt sül el; cooldown -> secondaryNotReady', () => {
   const p = mkPilot(); giveHull(p, 'felderito'); p.activeHull = 'felderito';
   Economy.install(p, 'felderito', 1, Economy.addPart(p, 'rocket', 1).uid);
   Economy.install(p, 'felderito', 2, Economy.addPart(p, 'strike', 1).uid);
   const g = newGame({ pilot: p }); g.enemies = [];
   Game.update(g, 0.016, { secondary: { x: 300, y: 300 } });
-  assert.strictEqual(evs(g, 'secondaryFire').length, 1);
-  Game.update(g, 0.016, { secondary: { x: 300, y: 300 } });
-  assert.strictEqual(evs(g, 'secondaryNotReady').length, 1);
-  Game.update(g, 0.016, { cycleSecondary: true });
-  assert.strictEqual(g.player.secSel, 1);
-  assert.deepStrictEqual(evs(g, 'secondaryCycle').map((e) => e.index), [1]);
-  Game.update(g, 0.016, { secondary: { x: 300, y: 300 } }); // az orbitális csapás kész
+  assert.strictEqual(evs(g, 'secondaryFire').length, 2);       // rakéta + orbitális csapás egyszerre
   assert.strictEqual(g.strikes.length, 1);
-  Game.update(g, 0.016, { cycleSecondary: true }); assert.strictEqual(g.player.secSel, 0);
-  step(g, 1.7, NOIN);
-  assert.strictEqual(g.player.secCd[0], 0);
+  assert.strictEqual(g.bullets.filter((b) => b.kind === 'rocket').length, 1);
   g.events.length = 0;
   Game.update(g, 0.016, { secondary: { x: 300, y: 300 } });
+  assert.strictEqual(evs(g, 'secondaryNotReady').length, 1);
+  step(g, 1.7, NOIN);                                           // a rakéta (1.6 mp) kész, a csapás (8 mp) még nem
+  g.events.length = 0;
+  Game.update(g, 0.016, { secondary: { x: 300, y: 300 } });
+  assert.deepStrictEqual(evs(g, 'secondaryFire').map((e) => e.kind), ['rocket']);
   assert.strictEqual(evs(g, 'secondaryNotReady').length, 0);
-  assert.strictEqual(evs(g, 'secondaryFire').length, 1);
 });
 test('másodlagos: nincs másodlagos fegyver -> nem történik semmi', () => {
   const g = newGame();

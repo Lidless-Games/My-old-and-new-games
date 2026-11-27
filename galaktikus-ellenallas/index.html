@@ -1578,12 +1578,17 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     return best;
   }
 
+  // Az összes kész másodlagos fegyver egyszerre sül el (mint a több elsődleges löveg).
   function fireSecondary(game, input) {
     const p = game.player, s = game.stats.secondaries;
     const t = input.secondary;
     if (!t || !s.length) return;
-    const w = s[p.secSel];
-    if (p.secCd[p.secSel] > 0) { emit(game, { type: 'secondaryNotReady' }); return; }
+    let fired = 0;
+    for (let i = 0; i < s.length; i++) if (!(p.secCd[i] > 0) && fireOneSecondary(game, i, t)) fired++;
+    if (!fired) emit(game, { type: 'secondaryNotReady' });
+  }
+  function fireOneSecondary(game, i, t) {
+    const p = game.player, w = game.stats.secondaries[i];
     const mul = dmgMul(p);
     if (w.kind === 'rocket') {
       const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1;
@@ -1594,7 +1599,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     } else if (w.kind === 'homing') {
       const targets = game.enemies.filter(alive).sort((a, b) =>
         Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y)).slice(0, w.count);
-      if (!targets.length) return; // nincs mire lőni: nem fogy el a töltet
+      if (!targets.length) return false; // nincs mire lőni: nem fogy el a töltet
       for (let k = 0; k < w.count; k++) {
         const ang = (k - (w.count - 1) / 2) * 0.5; // legyezőszerűen indul
         const tg = targets[k % targets.length];
@@ -1617,8 +1622,9 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       game.strikes.push({ x: t.x, y: t.y, r: w.radius, dmg: w.dmg * mul, t: 0, delay: w.delay, done: false });
       emit(game, { type: 'strikeMark', x: t.x, y: t.y });
     }
-    p.secCd[p.secSel] = w.cooldown;
+    p.secCd[i] = w.cooldown;
     emit(game, { type: 'secondaryFire', kind: w.kind });
+    return true;
   }
 
   function updateShield(game, dt, input, canUse) {
@@ -2816,7 +2822,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     // másodlagos fegyverek
     const secs = st.secondaries || [];
     for (let i = 0; i < secs.length; i++) {
-      const sc = secs[i], x = W - 16 - (secs.length - i) * 60, sel = p.secSel === i;
+      const sc = secs[i], x = W - 16 - (secs.length - i) * 60, sel = !(p.secCd && p.secCd[i] > 0);
       const cd = (p.secCd && p.secCd[i]) || 0, frac = sc.cooldown ? clamp(cd / sc.cooldown, 0, 1) : 0;
       const col = sel ? '#ffe04a' : '#7f8aa8';
       ctx.fillStyle = 'rgba(10,14,40,0.85)'; ctx.fillRect(x, by - 6, 52, 52);
@@ -2835,12 +2841,17 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
 
   function drawCrosshair(g, view) {
     const m = view && view.mouse; if (!m || !m.visible || view.touch) return;
-    const st = g.stats || {}, sec = (st.secondaries || [])[(g.player && g.player.secSel) || 0];
+    // a célzó kör a legnagyobb sugarú célzott (nem EMP) másodlagos fegyverhez igazodik
+    const st = g.stats || {}, secs = st.secondaries || [];
+    let si = -1;
+    secs.forEach((x, i) => { if (x.kind !== 'emp' && (si < 0 || (x.radius || 0) > (secs[si].radius || 0))) si = i; });
+    if (si < 0) si = 0;
+    const sec = secs[si];
     let rad = 0, col = '#ff4fd8';
     if (sec) {
       if (sec.kind === 'rocket' || sec.kind === 'strike') rad = sec.radius || 70;
       else if (sec.kind === 'homing') rad = 130;
-      const cd = g.player && g.player.secCd && g.player.secCd[g.player.secSel || 0];
+      const cd = g.player && g.player.secCd && g.player.secCd[si];
       col = cd > 0 ? '#8a8aa0' : (sec.kind === 'strike' ? '#ff4fd8' : '#ffb050');
     }
     ctx.save(); ctx.translate(m.x, m.y);
@@ -3594,7 +3605,6 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       if (!enabled) { if (!down) keys[c] = false; return; }
       if (c === 'Space') st.kbShield = down;
       if (down && !e.repeat) {
-        if (c === 'KeyQ' || c === 'KeyE') st.cycleSecondary = true;
         else if (c === 'KeyH') st.hangar = true;
         else if (c === 'KeyP' || c === 'Escape') st.pause = true;
       }
@@ -3689,12 +3699,10 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     };
     const shield = mk('t-shield', 'PAJZS');
-    const cycle = mk('t-cycle', 'VÁLT');
     const hangar = mk('t-hangar', 'HANGÁR');
     const pause = mk('t-pause', '⏸');
     const swap = mk('t-swap', '⇄');
     bind(shield, () => { st.btnShield = true; }, () => { st.btnShield = false; });
-    bind(cycle, () => { st.cycleSecondary = true; });
     bind(hangar, () => { st.hangar = true; });
     bind(pause, () => { st.pause = true; });
     // a váltó szándékosan kicsi és csak hosszabb nyomásra működik
@@ -3703,7 +3711,7 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
     const swapRel = (e) => { e.stopPropagation(); swap.classList.remove('held'); clearTimeout(swapT); };
     swap.addEventListener('pointerup', swapRel); swap.addEventListener('pointercancel', swapRel);
     swap.title = 'Tartsd nyomva: gombok oldalának cseréje';
-    for (const b of [shield, cycle, hangar, pause, swap]) touchLayer.appendChild(b);
+    for (const b of [shield, hangar, pause, swap]) touchLayer.appendChild(b);
   }
 
   function refreshTouchUI() {
@@ -3963,15 +3971,14 @@ kbd { display: inline-block; padding: 0 0.4em; border: 1px solid var(--cy); bord
       sec('IRÁNYÍTÁS – SZÁMÍTÓGÉP', [h('ul', null, [
         li([k('A'), ' / ', k('D'), ' vagy ', k('←'), ' / ', k('→'), ' – mozgás']),
         li([k('Bal egérgomb'), ' (tartva) – elsődleges fegyver']),
-        li([k('Jobb egérgomb'), ' – másodlagos fegyver az egér helyére']),
+        li([k('Jobb egérgomb'), ' – minden másodlagos fegyver egyszerre az egér helyére (a bal gomb tartása közben is)']),
         li([k('Szóköz'), ' (tartva) – pajzs']),
-        li([k('Q'), ' / ', k('E'), ' / ', k('görgő'), ' – másodlagos fegyver váltása']),
         li([k('H'), ' – hangár (visszavonulás), ', k('P'), ' / ', k('Esc'), ' – szünet']),
       ])]),
       sec('IRÁNYÍTÁS – ÉRINTŐKÉPERNYŐ', [h('ul', null, [
         li('Húzd az ujjad bárhol – a hajó követi. Amíg érintesz, automatikusan lősz.'),
-        li('Rövid koppintás – másodlagos fegyver a koppintás helyére.'),
-        li('PAJZS (tartva), VÁLT, HANGÁR és ⏸ gombok a képernyő alján. A ⇄ gomb hosszan nyomva az oldalukat cseréli.'),
+        li('Rövid koppintás – minden másodlagos fegyver egyszerre a koppintás helyére (húzás közben második ujjal is).'),
+        li('PAJZS (tartva), HANGÁR és ⏸ gombok a képernyő alján. A ⇄ gomb hosszan nyomva az oldalukat cseréli.'),
       ])]),
       sec('ELLENSÉGEK', enemies),
       sec('IDEIGLENES ERŐSÍTÉSEK', [h('div', { class: 'note', text: 'Leeső kapszulák – szedd fel őket!' })].concat(temps)),

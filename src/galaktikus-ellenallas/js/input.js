@@ -82,7 +82,6 @@
       if (!enabled) { if (!down) keys[c] = false; return; }
       if (c === 'Space') st.kbShield = down;
       if (down && !e.repeat) {
-        if (c === 'KeyQ' || c === 'KeyE') st.cycleSecondary = true;
         else if (c === 'KeyH') st.hangar = true;
         else if (c === 'KeyP' || c === 'Escape') st.pause = true;
       }
@@ -177,12 +176,10 @@
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     };
     const shield = mk('t-shield', 'PAJZS');
-    const cycle = mk('t-cycle', 'VÁLT');
     const hangar = mk('t-hangar', 'HANGÁR');
     const pause = mk('t-pause', '⏸');
     const swap = mk('t-swap', '⇄');
     bind(shield, () => { st.btnShield = true; }, () => { st.btnShield = false; });
-    bind(cycle, () => { st.cycleSecondary = true; });
     bind(hangar, () => { st.hangar = true; });
     bind(pause, () => { st.pause = true; });
     // a váltó szándékosan kicsi és csak hosszabb nyomásra működik
@@ -191,7 +188,7 @@
     const swapRel = (e) => { e.stopPropagation(); swap.classList.remove('held'); clearTimeout(swapT); };
     swap.addEventListener('pointerup', swapRel); swap.addEventListener('pointercancel', swapRel);
     swap.title = 'Tartsd nyomva: gombok oldalának cseréje';
-    for (const b of [shield, cycle, hangar, pause, swap]) touchLayer.appendChild(b);
+    for (const b of [shield, hangar, pause, swap]) touchLayer.appendChild(b);
   }
 
   function refreshTouchUI() {

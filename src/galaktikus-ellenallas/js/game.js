@@ -236,12 +236,17 @@
     return best;
   }
 
+  // Az összes kész másodlagos fegyver egyszerre sül el (mint a több elsődleges löveg).
   function fireSecondary(game, input) {
     const p = game.player, s = game.stats.secondaries;
     const t = input.secondary;
     if (!t || !s.length) return;
-    const w = s[p.secSel];
-    if (p.secCd[p.secSel] > 0) { emit(game, { type: 'secondaryNotReady' }); return; }
+    let fired = 0;
+    for (let i = 0; i < s.length; i++) if (!(p.secCd[i] > 0) && fireOneSecondary(game, i, t)) fired++;
+    if (!fired) emit(game, { type: 'secondaryNotReady' });
+  }
+  function fireOneSecondary(game, i, t) {
+    const p = game.player, w = game.stats.secondaries[i];
     const mul = dmgMul(p);
     if (w.kind === 'rocket') {
       const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1;
@@ -252,7 +257,7 @@
     } else if (w.kind === 'homing') {
       const targets = game.enemies.filter(alive).sort((a, b) =>
         Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y)).slice(0, w.count);
-      if (!targets.length) return; // nincs mire lőni: nem fogy el a töltet
+      if (!targets.length) return false; // nincs mire lőni: nem fogy el a töltet
       for (let k = 0; k < w.count; k++) {
         const ang = (k - (w.count - 1) / 2) * 0.5; // legyezőszerűen indul
         const tg = targets[k % targets.length];
@@ -275,8 +280,9 @@
       game.strikes.push({ x: t.x, y: t.y, r: w.radius, dmg: w.dmg * mul, t: 0, delay: w.delay, done: false });
       emit(game, { type: 'strikeMark', x: t.x, y: t.y });
     }
-    p.secCd[p.secSel] = w.cooldown;
+    p.secCd[i] = w.cooldown;
     emit(game, { type: 'secondaryFire', kind: w.kind });
+    return true;
   }
 
   function updateShield(game, dt, input, canUse) {

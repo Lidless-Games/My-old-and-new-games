@@ -244,15 +244,14 @@
       sec('IRÁNYÍTÁS – SZÁMÍTÓGÉP', [h('ul', null, [
         li([k('A'), ' / ', k('D'), ' vagy ', k('←'), ' / ', k('→'), ' – mozgás']),
         li([k('Bal egérgomb'), ' (tartva) – elsődleges fegyver']),
-        li([k('Jobb egérgomb'), ' – másodlagos fegyver az egér helyére']),
+        li([k('Jobb egérgomb'), ' – minden másodlagos fegyver egyszerre az egér helyére (a bal gomb tartása közben is)']),
         li([k('Szóköz'), ' (tartva) – pajzs']),
-        li([k('Q'), ' / ', k('E'), ' / ', k('görgő'), ' – másodlagos fegyver váltása']),
         li([k('H'), ' – hangár (visszavonulás), ', k('P'), ' / ', k('Esc'), ' – szünet']),
       ])]),
       sec('IRÁNYÍTÁS – ÉRINTŐKÉPERNYŐ', [h('ul', null, [
         li('Húzd az ujjad bárhol – a hajó követi. Amíg érintesz, automatikusan lősz.'),
-        li('Rövid koppintás – másodlagos fegyver a koppintás helyére.'),
-        li('PAJZS (tartva), VÁLT, HANGÁR és ⏸ gombok a képernyő alján. A ⇄ gomb hosszan nyomva az oldalukat cseréli.'),
+        li('Rövid koppintás – minden másodlagos fegyver egyszerre a koppintás helyére (húzás közben második ujjal is).'),
+        li('PAJZS (tartva), HANGÁR és ⏸ gombok a képernyő alján. A ⇄ gomb hosszan nyomva az oldalukat cseréli.'),
       ])]),
       sec('ELLENSÉGEK', enemies),
       sec('IDEIGLENES ERŐSÍTÉSEK', [h('div', { class: 'note', text: 'Leeső kapszulák – szedd fel őket!' })].concat(temps)),

@@ -571,7 +571,7 @@
     // másodlagos fegyverek
     const secs = st.secondaries || [];
     for (let i = 0; i < secs.length; i++) {
-      const sc = secs[i], x = W - 16 - (secs.length - i) * 60, sel = p.secSel === i;
+      const sc = secs[i], x = W - 16 - (secs.length - i) * 60, sel = !(p.secCd && p.secCd[i] > 0);
       const cd = (p.secCd && p.secCd[i]) || 0, frac = sc.cooldown ? clamp(cd / sc.cooldown, 0, 1) : 0;
       const col = sel ? '#ffe04a' : '#7f8aa8';
       ctx.fillStyle = 'rgba(10,14,40,0.85)'; ctx.fillRect(x, by - 6, 52, 52);
@@ -590,12 +590,17 @@
 
   function drawCrosshair(g, view) {
     const m = view && view.mouse; if (!m || !m.visible || view.touch) return;
-    const st = g.stats || {}, sec = (st.secondaries || [])[(g.player && g.player.secSel) || 0];
+    // a célzó kör a legnagyobb sugarú célzott (nem EMP) másodlagos fegyverhez igazodik
+    const st = g.stats || {}, secs = st.secondaries || [];
+    let si = -1;
+    secs.forEach((x, i) => { if (x.kind !== 'emp' && (si < 0 || (x.radius || 0) > (secs[si].radius || 0))) si = i; });
+    if (si < 0) si = 0;
+    const sec = secs[si];
     let rad = 0, col = '#ff4fd8';
     if (sec) {
       if (sec.kind === 'rocket' || sec.kind === 'strike') rad = sec.radius || 70;
       else if (sec.kind === 'homing') rad = 130;
-      const cd = g.player && g.player.secCd && g.player.secCd[g.player.secSel || 0];
+      const cd = g.player && g.player.secCd && g.player.secCd[si];
       col = cd > 0 ? '#8a8aa0' : (sec.kind === 'strike' ? '#ff4fd8' : '#ffb050');
     }
     ctx.save(); ctx.translate(m.x, m.y);
